@@ -65,12 +65,30 @@ export function isSlowNet() {
 const cores = nav.hardwareConcurrency || 4;
 const mem = nav.deviceMemory || 0; // 0 = bilinmiyor
 
+// Android'de bellek/çekirdek sayısı yanıltıcı olabilir: 8 çekirdek + 4-6 GB'lı pek çok uygun
+// fiyatlı telefonun ekran kartı zayıftır. Kart adı okunur; bilinen zayıf serilerde bir kademe
+// aşağıdan başlanır (Mali-4xx/Txxx/G3x/G5x, Adreno 3xx-5xx ve 61x, PowerVR).
+function hasWeakGpu() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+    const lose = gl.getExtension('WEBGL_lose_context');
+    if (lose) lose.loseContext();
+    return /Mali-(4\d\d|T\d|G3\d|G5\d)|Adreno \(TM\) (3|4|5)\d\d|Adreno \(TM\) 61\d|PowerVR/i.test(name);
+  } catch (_) {
+    return false;
+  }
+}
+
 function detectHwTier() {
   if (OS === 'ios') return 'mid';
   if (OS === 'android') {
     if ((mem && mem <= 3) || cores <= 4) return 'low';
-    if (mem >= 6 && cores >= 8) return 'high';
-    return 'mid';
+    const weak = hasWeakGpu();
+    if (mem >= 6 && cores >= 8) return weak ? 'mid' : 'high';
+    return weak ? 'low' : 'mid';
   }
   if ((mem && mem <= 2) || cores <= 2) return 'low';
   return 'high';
@@ -107,7 +125,8 @@ const GL_PROFILES = {
   android: {
     high: { dpr: 2, heroDpr: 2, aa: true, budget: 2.4e6, fps: 60, power: 'high-performance' },
     mid: { dpr: 2, heroDpr: 1.75, aa: true, budget: 1.9e6, fps: 60, power: 'default' },
-    low: { dpr: 1.5, heroDpr: 1.5, aa: true, budget: 1.2e6, fps: 30, power: 'default' },
+    // Zayıf Android: MSAA kapalı (büyük tuvalde en pahalı kalem); 1.5x yoğunluk kenarları taşır.
+    low: { dpr: 1.5, heroDpr: 1.5, aa: false, budget: 1.2e6, fps: 30, power: 'default' },
   },
 };
 

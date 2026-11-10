@@ -175,13 +175,12 @@ async function initApp() {
     try {
       const { initDroneStages } = await import('./droneStage.js');
       droneSystem = await initDroneStages();
+      if (startLevel > 0) droneSystem.setQuality(LADDER[startLevel].q); // hatırlanan basamak
       droneSystem.startHeroIntro();
     } catch (err) {
       console.error('Drone stages failed to start:', err);
     }
   }
-  scheduleDroneBoot(bootDrone);
-
   await ready;
   hideLoadingScreen(loadingScreen);
   document.body.classList.add('is-ready');
@@ -200,23 +199,33 @@ async function initApp() {
     ? [{ q: 1, fps: 30 }, { q: 0.9, fps: 30 }, { q: 0.8, fps: 30 }]
     : OS === 'desktop'
     ? [{ q: 1, fps: 60 }, { q: 0.9, fps: 60 }, { q: 0.9, fps: 30 }, { q: 0.8, fps: 30 }, { q: 0.7, fps: 30 }]
-    : [{ q: 1, fps: 60 }, { q: 1, fps: 30 }, { q: 0.9, fps: 30 }, { q: 0.8, fps: 30 }]);
+    : [{ q: 1, fps: 60 }, { q: 1, fps: 30 }, { q: 0.9, fps: 30 }, { q: 0.8, fps: 30 }, { q: 0.68, fps: 30 }]);
+  // HATIRLA: cihazın yetişebildiği basamak saklanır. Eskiden her sayfa açılışında en üstten
+  // başlanıyor, yavaş telefon her girişte ilk saniyelerde kasıyordu. Artık bir önceki ziyarette
+  // inilen basamağın BİR ÜSTÜNDEN başlanır (geçici bir takılma yüzünden düşmüşse kendini toplar).
+  const LEVEL_KEY = 'hk-quality-' + LADDER.length;
   let level = 0;
-  let targetFps = LADDER[0].fps;
+  try { level = Math.max(0, Math.min(LADDER.length - 1, (parseInt(localStorage.getItem(LEVEL_KEY), 10) || 0) - 1)); } catch (_) { /* gizli sekme */ }
+  const startLevel = level;
+  let targetFps = LADDER[level].fps;
   let lastDraw = 0;
   let sampleStart = 0;
   let sampleFrames = 0;
   let graceUntil = 0;
+  let stable = false;
   document.addEventListener('visibilitychange', () => {
     sampleStart = 0;
     graceUntil = performance.now() + 3000;
   });
+
+  scheduleDroneBoot(bootDrone);
 
   function stepDown() {
     if (level >= LADDER.length - 1) return;
     level++;
     targetFps = LADDER[level].fps;
     if (droneSystem.setQuality) droneSystem.setQuality(LADDER[level].q);
+    try { localStorage.setItem(LEVEL_KEY, String(level)); } catch (_) { /* gizli sekme */ }
     sampleStart = 0;
     graceUntil = performance.now() + 1500; // yeni basamağın oturmasını bekle
   }
@@ -236,6 +245,10 @@ async function initApp() {
       const avg = (now - sampleStart) / sampleFrames;
       sampleStart = now; sampleFrames = 0;
       if (now > graceUntil && avg > (1000 / targetFps) * 1.3) stepDown();
+      else if (level === startLevel && !stable && now - firstRenderAt > 30000) {
+        stable = true; // bu basamak cihaza uyuyor: sonraki ziyaret de buradan başlasın
+        try { localStorage.setItem(LEVEL_KEY, String(level + 1)); } catch (_) { /* gizli sekme */ }
+      }
     }
   }
 
@@ -386,7 +399,9 @@ function initBgVideo(video, hero, { lazy = false, prefetch = true } = {}) {
   video.setAttribute('webkit-playsinline', '');
 
   // Poster: hero'da HTML'de zaten var (ilk boyamada görünür); lazy videoda bölüme yaklaşınca yüklenir.
-  const posterUrl = video.getAttribute('data-poster');
+  // Telefonda poster de küçük istenir (hero'nunki index.html'de zaten ayarlandı).
+  const smallScreen = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
+  const posterUrl = (video.getAttribute('data-poster') || '').replace('w_1600', smallScreen ? 'w_960' : 'w_1600');
   let posterLoaded = false;
   function loadPoster() {
     if (posterLoaded || !posterUrl) return;

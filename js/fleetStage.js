@@ -163,17 +163,29 @@ export async function initFleetStage() {
 
   fit();
 
-  views.forEach((view) => {
-    LOADERS[view.media.dataset.fleetModel](env)
-      .then(async (rig) => {
+  // Dronlar SIRAYLA ve tarayıcı boştayken kurulur. Eskiden dördü tek seferde kuruluyor, ana iş
+  // parçacığı masaüstünde ~170 ms, yavaş telefonda 1 sn'den uzun kilitleniyordu (kaydırırken
+  // donma). Her adım arasında tarayıcıya nefes aldırılır; shader'lar görünmeden önce derlenir.
+  const breathe = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 400 }) : setTimeout(r, 30)));
+  (async () => {
+    for (const view of views) {
+      await breathe();
+      try {
+        const rig = await LOADERS[view.media.dataset.fleetModel](env);
         view.tilt.add(rig.orientationGroup);
         view.animateProps = rig.animateProps;
-        // Shader'lar ilk çizimden önce arka planda derlensin: kart ekrana girerken takılma olmaz.
+        await breathe();
+        view.holder.visible = true; // derleme yalnızca görünür nesneleri kapsar
         try { await renderer.compileAsync(scene, camera); } catch (_) { /* ilk çizimde derlenir */ }
+        view.holder.visible = false;
         view.ready = true;
-      })
-      .catch((err) => console.warn('Fleet drone failed:', err)); // kartta fotoğraf kalır
+      } catch (err) {
+        console.warn('Fleet drone failed:', err); // kartta fotoğraf kalır
+      }
+    }
+  })();
 
+  views.forEach((view) => {
     // Parmakla / fareyle yatay sürükleme dronu çevirir; dikey kaydırma sayfada kalır
     // (touch-action: pan-y, bkz. styles.css).
     const { canvas } = view;
