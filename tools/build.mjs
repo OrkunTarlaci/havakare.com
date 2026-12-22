@@ -1,0 +1,61 @@
+// Yayın dosyalarını üretir:  node tools/build.mjs     (kaynaklar: src/, js/, css/)
+//   dist/        küçültülmüş JS (app.js + ayrı dron paketi)
+//   index.html   src/index.html + gömülü CSS + önden yükleme listesi
+//   sw.js        src/sw.js + sürüm ve dosya listesi
+// esbuild: `npm install` ile gelir; yoksa ESBUILD ortam değişkeniyle yolu verilebilir.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const root = path.resolve(import.meta.dirname, '..');
+process.chdir(root);
+let esbuild;
+for (const p of ['esbuild', process.env.ESBUILD, path.resolve(root, '../farukdemiezen.me/node_modules/esbuild')]) {
+  try { if (p) { esbuild = require(p); break; } } catch (_) { /* sıradakini dene */ }
+}
+if (!esbuild) throw new Error('esbuild bulunamadı: npm install');
+
+const hash = (f) => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex').slice(0, 8);
+const url = (f) => `./${f}?h=${hash(f)}`;
+const models = { __MINI3__: 'models/dji_mini_3_pro.glb', __MAVIC3__: 'models/dji_mavic_3.glb', __FPV__: 'models/fpv.glb', __AVATA__: 'models/avata.glb' };
+
+fs.rmSync('dist', { recursive: true, force: true });
+const target = ['es2020', 'safari14', 'chrome87', 'firefox78'];
+const result = await esbuild.build({
+  entryPoints: { app: 'js/main.js' }, bundle: true, splitting: true, format: 'esm', minify: !process.env.HK_DEV, target, outdir: 'dist', legalComments: 'none',
+  chunkNames: '[name]-[hash]', metafile: true, logLevel: 'warning', supported: { destructuring: true }, // esbuild Safari 14 için hatalı uyarı veriyor
+  alias: { three: './vendor/three/three.module.min.js', 'three/addons': './vendor/three/addons' },
+  define: Object.fromEntries(Object.entries(models).map(([k, f]) => [k, JSON.stringify(url(f))])),
+});
+
+// app.js'in dinamik istediği dron paketi ve statik bağımlılıkları → sayfa başında önden yüklenir
+const outs = result.metafile.outputs;
+const entry = Object.keys(outs).find((o) => outs[o].entryPoint === 'js/drones.js');
+const preload = new Set();
+(function walk(o) { if (preload.has(o)) return; preload.add(o); outs[o].imports.filter((i) => i.kind === 'import-statement').forEach((i) => walk(i.path)); })(entry);
+outs['dist/app.js'].imports.filter((i) => i.kind === 'import-statement').forEach((i) => preload.add(i.path));
+
+const stamp = new Date();
+const two = (n) => String(n).padStart(2, '0');
+const version = `${stamp.getFullYear()}${two(stamp.getMonth() + 1)}${two(stamp.getDate())}-${two(stamp.getHours())}${two(stamp.getMinutes())}`;
+const app = url('dist/app.js');
+let css = fs.readFileSync('css/styles.css', 'utf8').replace(/url\((['"]?)\.\.\/((?:images|fonts)\/[^'")]+)\1\)/g, (_, q, f) => `url(${url(f)})`);
+css = (await esbuild.transform(css, { loader: 'css', minify: true, target })).code.trim();
+
+const html = fs.readFileSync('src/index.html', 'utf8')
+  .replace('<!-- build:css -->', () => `<style>${css}</style>`)
+  .replace('<!-- build:preload -->', () => [
+    `<link rel="modulepreload" href="${app}" />`,
+    ...[...preload].map((o) => `<link rel="modulepreload" href="./${o}" />`),
+    `<link rel="preload" as="fetch" crossorigin href="${url(models.__MINI3__)}" />`,
+  ].join('\n'))
+  .replace('<!-- build:app -->', () => `<script type="module" src="${app}"></script>`)
+  .replace(/\.\/((?:images|fonts)\/[\w.-]+)(?=")/g, (_, f) => url(f));
+fs.writeFileSync('index.html', html.replace('<html lang="tr">', `<html lang="tr">\n<!-- Üretilmiştir: src/index.html dosyasını düzenle, sonra node tools/build.mjs — sürüm ${version} -->`));
+
+const assets = [...Object.keys(outs).map((o) => (o === 'dist/app.js' ? app : './' + o)), ...Object.values(models).map(url), ...new Set([...html.matchAll(/\.\/(?:images|fonts)\/[\w.-]+\?h=\w+/g)].map((m) => m[0]))];
+fs.writeFileSync('sw.js', fs.readFileSync('src/sw.js', 'utf8').replace('__VERSION__', version).replace('__ASSETS__', JSON.stringify(assets)));
+console.log('Sürüm', version);
+for (const [o, m] of Object.entries(outs)) console.log(String(Math.round(m.bytes / 1024)).padStart(5) + ' KB', o);

@@ -1,47 +1,81 @@
 // ==========================================================================
-// AERON — scene.js
-// Shared studio lighting rig, used identically by every drone stage (hero
-// + cinematic — see droneStage.js) so the drone is lit consistently
-// everywhere it appears. No postprocessing (bloom/DOF/SSAO) — clean
-// product lighting instead, tuned to keep the light gray/white drone
-// readable against both the light hero background and the dark cinematic
-// section.
+// HAVAKARE — scene.js
+// Tüm dron sahnelerinin ortak renderer ayarı ve stüdyo ışığı.
+//
+// Işık, küçük (128×64) bir stüdyo ortamından gelir: tepe ışığı, iki yan softbox, arka kenar
+// ışığı. Metal, cam ve boya bunu yansıtır; hacim hissi buradan gelir. Ortam önceden
+// süzülmüştür (tools/bake-env.mjs → envData.js). Üstüne gölge yönünü veren iki ışık eklenir.
 // ==========================================================================
 
 import * as THREE from 'three';
+import { GL } from './device.js';
+import { W, H, DATA } from './envData.js';
+
+export function createRenderer() {
+  const renderer = new THREE.WebGLRenderer({ antialias: GL.aa, alpha: true, stencil: false, powerPreference: GL.power });
+  // Shader hata denetimi her programda GPU'yu bekletir (yavaş telefonda yüzlerce ms).
+  renderer.debug.checkShaderErrors = false;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  return renderer;
+}
+
+let envPixels = null;
+function studioEnv() {
+  if (!envPixels) {
+    const lut = new Uint16Array(256).map((_, i) => THREE.DataUtils.toHalfFloat(6 * Math.pow(i / 255, 2.2)));
+    const bin = atob(DATA);
+    envPixels = new Uint16Array(W * H * 4);
+    for (let i = 0, o = 0; i < bin.length; i++, o += 4) {
+      envPixels[o] = envPixels[o + 1] = envPixels[o + 2] = lut[bin.charCodeAt(i)];
+      envPixels[o + 3] = 15360; // 1.0
+    }
+  }
+  const t = new THREE.DataTexture(envPixels, W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = THREE.CubeUVReflectionMapping;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** `dark`: koyu zeminli sinematik bölüm — kenar ışığı güçlenir, dron zeminden ayrılır. */
+export function lightScene(scene, { dark = false } = {}) {
+  const env = studioEnv();
+  scene.environment = env;
+  scene.environmentIntensity = dark ? 0.95 : 0.85;
+
+  const key = new THREE.DirectionalLight(0xffffff, 1.35);
+  key.position.set(3.2, 4.2, 3.6);
+  const rim = new THREE.DirectionalLight(dark ? 0xfff1e2 : 0xffffff, dark ? 2.2 : 1.1);
+  rim.position.set(-2, 2.4, -4);
+  scene.add(key, rim);
+  return env;
+}
+
+const breathe = () => new Promise((r) => setTimeout(r, 0));
 
 /**
- * `dark: true` is used for the cinematic stage, which sits on a charcoal
- * background: hemisphere fill and rim light are boosted a little so the
- * light gray/white body, gimbal and props stay readable (not a black
- * silhouette) without blowing out to pure white.
+ * Modeli ekrana çıkmadan önce GPU'ya hazırlar: shader'lar arka planda derlenir, parçalar tek tek
+ * yüklenir. Hepsi ilk karede yüklenseydi yavaş telefon yarım saniyeden uzun donardı.
+ * `root` yalnızca her adımın kendi çizimi sırasında görünürdür.
  */
-export function createStudioLights(scene, { dark = false } = {}) {
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x3d3d3a, dark ? 1.05 : 0.85);
-  scene.add(hemi);
+export async function warmUp(renderer, scene, camera, root) {
+  const shown = root.visible;
+  root.visible = true;
+  const compiled = renderer.compileAsync(scene, camera).catch(() => {});
+  root.visible = shown;
+  await compiled;
 
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.55);
-  keyLight.position.set(3.2, 3.6, 4.2);
-  scene.add(keyLight);
-
-  const fillLight = new THREE.DirectionalLight(0xffffff, dark ? 0.75 : 0.55);
-  fillLight.position.set(-3.6, 1.2, 2.2);
-  scene.add(fillLight);
-
-  const rimLight = new THREE.DirectionalLight(0xffffff, 1.1);
-  rimLight.position.set(-1.4, 2.4, -4.4);
-  scene.add(rimLight);
-
-  // A cooler rim specifically for the dark cinematic section so the light
-  // gray body separates cleanly from the charcoal background.
-  // PERFORMANS: açık sahnelerde şiddeti 0 olan ışık da her piksel için hesaplanıyordu;
-  // artık yalnızca koyu (sinematik) sahnede eklenir. Görüntü birebir aynı kalır.
-  let cinematicRim = null;
-  if (dark) {
-    cinematicRim = new THREE.DirectionalLight(0xf5f5f0, 0.9);
-    cinematicRim.position.set(0.6, 1.8, -3.8);
-    scene.add(cinematicRim);
+  const meshes = [];
+  root.traverse((o) => { if (o.isMesh) meshes.push([o, o.visible, o.frustumCulled]); });
+  for (const [mesh] of meshes) {
+    meshes.forEach(([m]) => { m.visible = m === mesh; });
+    mesh.frustumCulled = false;
+    root.visible = true;
+    renderer.render(scene, camera);
+    root.visible = shown;
+    meshes.forEach(([m, visible, culled]) => { m.visible = visible; m.frustumCulled = culled; });
+    await breathe();
   }
-
-  return { hemi, keyLight, fillLight, rimLight, cinematicRim };
 }

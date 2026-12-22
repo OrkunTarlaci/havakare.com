@@ -7,13 +7,8 @@
 // meshes. To make the propellers spin without touching the file, this module
 // splits those triangles out at load time:
 //
-//   1. Per mesh, triangles are grouped into connected pieces (vertices
-//      welded by position, then union-find).
-//   2. A piece belongs to a rotor if it sits within PROP_RADIUS of that
-//      rotor's hub axis and is either a hub part (very close to the axis) or
-//      a small blade piece. Arm covers (big pieces, ~460-500 triangles, near
-//      the hub too) are deliberately left static, as are the stator coil
-//      ("xianquan") and the underside LED ("deng").
+//   1-2. Which triangle belongs to which rotor is precomputed offline
+//      (tools/bake-props.mjs -> propTable.js).
 //   3. For every rotor a pivot Group (named PROP_xx, positioned exactly on the
 //      hub axis) gets one child Mesh per source mesh. Those child meshes
 //      SHARE the original vertex buffers and only carry their own index
@@ -25,10 +20,11 @@
 //
 // The hub coordinates below were measured from this exact GLB (model space,
 // before droneModel.js normalizes it). If the model is ever swapped, they
-// (and PROP_MATERIALS) have to be re-measured.
+// have to be re-measured and tools/bake-props.mjs re-run.
 // ==========================================================================
 
 import * as THREE from 'three';
+import propTable from './propTable.js';
 
 // Rotor hubs in the GLB's own space. dir = spin direction (+1 = counter-
 // clockwise seen from above). Diagonal rotors share a direction, like a
@@ -39,11 +35,6 @@ export const PROP_HUBS_MINI3 = [
   { name: 'RL', x: -0.0871, y: 0.0509, z: -0.1222, dir: 1 },
   { name: 'RR', x: 0.0861, y: 0.0509, z: -0.1222, dir: -1 },
 ];
-
-const PROP_MATERIALS = new Set(['waike', 'jinshu', 'black-paint']);
-const PROP_RADIUS = 0.055; // max horizontal distance (piece centre -> hub axis)
-const HUB_RADIUS = 0.02; // pieces closer than this are always hub parts
-const BLADE_MAX_TRIS = 150; // pieces farther out than HUB_RADIUS must be this small (blades, not arm covers)
 
 // Radians per second. Fast enough to read as a spinning rotor, slow enough
 // not to alias into a "backwards" wagon-wheel at 60 fps.
@@ -71,11 +62,7 @@ export function splitPropellers(root, hubs = PROP_HUBS_MINI3) {
   });
 
   const sources = [];
-  root.traverse((o) => {
-    if (o.isMesh && o.geometry && o.geometry.attributes.position && o.material && PROP_MATERIALS.has(o.material.name)) {
-      sources.push(o);
-    }
-  });
+  root.traverse((o) => { if (o.isMesh && propTable[o.material.name]) sources.push(o); });
 
   const v = new THREE.Vector3();
 
@@ -83,69 +70,17 @@ export function splitPropellers(root, hubs = PROP_HUBS_MINI3) {
     const geo = mesh.geometry;
     const pos = geo.attributes.position;
     const n = pos.count;
-    const idxAttr = geo.index;
-    const triCount = (idxAttr ? idxAttr.count : n) / 3;
-    const vertOf = idxAttr ? (i) => idxAttr.getX(i) : (i) => i;
-
-    // -- weld vertices that share a position, then union triangle corners --
-    const weld = new Map();
-    const rep = new Int32Array(n);
-    for (let i = 0; i < n; i++) {
-      const key = pos.getX(i) + ',' + pos.getY(i) + ',' + pos.getZ(i);
-      const hit = weld.get(key);
-      if (hit === undefined) { weld.set(key, i); rep[i] = i; } else rep[i] = hit;
-    }
-    const parent = new Int32Array(n);
-    for (let i = 0; i < n; i++) parent[i] = i;
-    const find = (x) => {
-      while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; }
-      return x;
-    };
-    for (let t = 0; t < triCount; t++) {
-      const a = rep[vertOf(t * 3)], b = rep[vertOf(t * 3 + 1)], c = rep[vertOf(t * 3 + 2)];
-      const ra = find(a);
-      parent[find(b)] = ra;
-      parent[find(c)] = find(ra);
-    }
-
-    // -- per piece: triangle count + bounding box in root space --
+    const index = geo.index.array;
     const toRoot = new THREE.Matrix4().multiplyMatrices(rootInv, mesh.matrixWorld);
-    const pieces = new Map();
-    const triRoot = new Int32Array(triCount);
-    for (let t = 0; t < triCount; t++) {
-      const r = find(rep[vertOf(t * 3)]);
-      triRoot[t] = r;
-      let p = pieces.get(r);
-      if (!p) { p = { tris: 0, box: new THREE.Box3() }; pieces.set(r, p); }
-      p.tris++;
-      for (let k = 0; k < 3; k++) {
-        const i = vertOf(t * 3 + k);
-        v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(toRoot);
-        p.box.expandByPoint(v);
-      }
-    }
 
-    // -- classify each piece: which rotor (or -1 = static)? --
-    const owner = new Map();
-    const c = new THREE.Vector3();
-    for (const [r, p] of pieces) {
-      p.box.getCenter(c);
-      let best = -1, bestD = Infinity;
-      for (let h = 0; h < hubs.length; h++) {
-        const d = Math.hypot(c.x - hubs[h].x, c.z - hubs[h].z);
-        if (d < bestD) { bestD = d; best = h; }
-      }
-      const isProp = bestD < PROP_RADIUS && (bestD < HUB_RADIUS || p.tris < BLADE_MAX_TRIS);
-      owner.set(r, isProp ? best : -1);
-    }
-
-    // -- split the index buffer --
+    // Tablo: [sahip, üçgen sayısı, ...] — hangi üçgen hangi pervanenin (bkz. tools/bake-props.mjs)
+    const runs = propTable[mesh.material.name];
     const buckets = hubs.map(() => []);
     const rest = [];
-    for (let t = 0; t < triCount; t++) {
-      const h = owner.get(triRoot[t]);
-      const dst = h >= 0 ? buckets[h] : rest;
-      dst.push(vertOf(t * 3), vertOf(t * 3 + 1), vertOf(t * 3 + 2));
+    for (let i = 0, at = 0; i < runs.length; i += 2) {
+      const dst = runs[i] ? buckets[runs[i] - 1] : rest;
+      const end = at + runs[i + 1] * 3;
+      for (; at < end; at++) dst.push(index[at]);
     }
     if (buckets.every((b) => b.length === 0)) continue;
 

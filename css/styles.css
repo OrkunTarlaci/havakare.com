@@ -3,7 +3,11 @@
    Premium / editorial / cinematic. Gray-white-charcoal palette.
    ========================================================================== */
 
-/* Fontlar index.html içinde <link> ile yüklenir (bloklamaz) */
+/* Yazı tipleri sitede durur (fonts/): yalnızca kullanılan Türkçe/Latin harfler, 4 dosya. */
+@font-face { font-family: 'Fraunces'; font-weight: 400 500; font-display: swap; src: url(../fonts/fraunces.woff2) format('woff2'); }
+@font-face { font-family: 'Fraunces'; font-style: italic; font-weight: 400; font-display: swap; src: url(../fonts/fraunces-italic.woff2) format('woff2'); }
+@font-face { font-family: 'Manrope'; font-weight: 400 700; font-display: swap; src: url(../fonts/manrope.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400 500; font-display: swap; src: url(../fonts/jetbrains.woff2) format('woff2'); }
 
 /* ---------- Tokens ---------- */
 :root {
@@ -67,6 +71,9 @@ a { color: inherit; text-decoration: none; }
 button { font-family: inherit; cursor: pointer; }
 ul { margin: 0; padding: 0; list-style: none; }
 h1,h2,h3,h4,p { margin: 0; }
+h1,h2,h3 { text-wrap: balance; }
+.manifesto-title br { display: none; }
+.section p { text-wrap: pretty; }
 
 ::selection { background: var(--aeron-charcoal); color: var(--aeron-white); }
 
@@ -122,7 +129,8 @@ h1,h2,h3,h4,p { margin: 0; }
   .reveal { opacity: 1 !important; transform: none !important; animation: none !important; }
 }
 
-/* ---------- Loading screen ---------- */
+/* ---------- Açılış ekranı ----------
+   Tamamen CSS: kalkmak için JavaScript'i, modeli ya da videoyu beklemez. */
 #loading-screen {
   position: fixed;
   inset: 0;
@@ -132,56 +140,28 @@ h1,h2,h3,h4,p { margin: 0; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  transition: opacity 0.5s ease;
-}
-#loading-screen.is-hidden {
-  opacity: 0;
   pointer-events: none;
+  animation: splashOut 0.45s ease 0.35s forwards;
 }
+@keyframes splashOut { to { opacity: 0; visibility: hidden; } }
 .loading-mark {
   font-family: var(--font-display);
   font-size: clamp(32px, 5vw, 44px);
   letter-spacing: 0.02em;
-  color: var(--text-primary);
 }
 .loading-sub {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.2em;
-  text-transform: uppercase;
   color: var(--text-secondary);
   margin-top: 8px;
 }
-.loading-status {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--aeron-gray);
-  margin-top: 34px;
-}
-.loading-line {
-  width: 220px;
-  height: 1px;
-  background: var(--aeron-silver);
-  margin-top: 16px;
-  position: relative;
-  overflow: hidden;
-}
-.loading-line::after {
-  content: '';
-  position: absolute;
-  left: -40%;
-  top: 0;
-  width: 40%;
-  height: 100%;
-  background: var(--aeron-charcoal);
-  animation: loadingSweep 1.4s ease-in-out infinite;
-}
-@keyframes loadingSweep {
-  0% { left: -40%; }
-  100% { left: 100%; }
-}
+.hero-text > * { animation: heroIn 0.8s var(--ease-premium) 0.4s backwards; }
+.hero-text > :nth-child(2) { animation-delay: 0.46s; }
+.hero-text > :nth-child(3) { animation-delay: 0.54s; }
+.hero-text > :nth-child(4) { animation-delay: 0.62s; }
+.hero-text > :nth-child(5) { animation-delay: 0.7s; }
+@keyframes heroIn { from { opacity: 0; transform: translateY(20px); } }
 
 /* ---------- Navbar ---------- */
 #navbar {
@@ -356,7 +336,14 @@ body.menu-open { overflow: hidden; }
   overflow: hidden;
   pointer-events: none;
 }
+/* Posterler kliplerin ilk karesidir; video oynayınca üstünde belirir. */
+.hero-bg, .manifesto-bg, .cinematic-bg { background-size: cover; background-position: center; }
+.hero-bg { background-image: url(../images/hero-1600.webp); }
+.manifesto-bg.has-bg { background-image: url(../images/manifesto-1600.webp); }
+.cinematic-bg.has-bg { background-image: url(../images/cinematic-1600.webp); }
 .hero-bg-video {
+  opacity: 0;
+  transition: opacity 0.8s ease;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -485,8 +472,8 @@ body.menu-open { overflow: hidden; }
   transform: translateZ(0);
   will-change: opacity;
 }
-.manifesto-bg-video.is-playing,
-.manifesto-bg-video.has-poster { opacity: 1; }
+.hero-bg-video.is-playing,
+.manifesto-bg-video.is-playing { opacity: 1; }
 /* Yazılar sağda, drone solda: perde YALNIZCA yazı tarafında (sağ); soldaki boş kısımda araba çekimi
    tamamen net. Arada kademeli geçiş var. Üst/alt kenar sayfa rengine erir. */
 .manifesto-bg-overlay {
@@ -496,14 +483,13 @@ body.menu-open { overflow: hidden; }
     linear-gradient(to bottom, #EBEBE8 0, rgba(235, 235, 232, 0) 10%, rgba(235, 235, 232, 0) 90%, #EBEBE8 100%),
     linear-gradient(270deg,
       rgba(235, 235, 232, 0.96) 0%,
-      rgba(235, 235, 232, 0.92) 30%,
-      rgba(235, 235, 232, 0.84) 38%,
-      rgba(235, 235, 232, 0.70) 44%,
-      rgba(235, 235, 232, 0.50) 50%,
-      rgba(235, 235, 232, 0.30) 56%,
-      rgba(235, 235, 232, 0.13) 62%,
-      rgba(235, 235, 232, 0.04) 68%,
-      rgba(235, 235, 232, 0) 74%,
+      rgba(235, 235, 232, 0.93) 42%,
+      rgba(235, 235, 232, 0.85) 51%,
+      rgba(235, 235, 232, 0.66) 57%,
+      rgba(235, 235, 232, 0.36) 63%,
+      rgba(235, 235, 232, 0.14) 69%,
+      rgba(235, 235, 232, 0.03) 75%,
+      rgba(235, 235, 232, 0) 80%,
       rgba(235, 235, 232, 0) 100%);
 }
 @media (max-width: 767px) {
@@ -786,8 +772,7 @@ body.menu-open { overflow: hidden; }
   transition: opacity 1.2s ease;
   transform: translateZ(0);
 }
-.cinematic-bg-video.is-playing,
-.cinematic-bg-video.has-poster { opacity: 1; }
+.cinematic-bg-video.is-playing { opacity: 1; }
 /* Dron tarafında görüntü seçilir, yazı tarafında koyu zemine iner. Katman sırası açık yazılır:
    video kendi GPU katmanında; perde her tarayıcıda onun üstünde kalsın. */
 .cinematic-bg-overlay {
@@ -1487,9 +1472,15 @@ body.menu-open { overflow: hidden; }
 @media (max-width: 767px) {
   #hero { --hero-video-h: clamp(250px, 38svh, 360px); }
 
-  .hero-bg-video {
-    inset: 0 0 auto 0;                      /* üstte, sabit yükseklikte */
+  .hero-bg {                                /* üstte, sabit yükseklikte */
+    bottom: auto;
     height: var(--hero-video-h);
+    background-image: url(../images/hero-960.webp);
+    background-position: 50% 45%;
+  }
+  .manifesto-bg.has-bg { background-image: url(../images/manifesto-tall.webp); }
+  .cinematic-bg.has-bg { background-image: url(../images/cinematic-tall.webp); }
+  .hero-bg-video {
     object-position: 50% 45%;
   }
   /* üstte menü yazıları okunsun diye hafif perde + altta sayfa rengine erime (mask yerine) */
@@ -1583,3 +1574,22 @@ body.wa-picker-open { overflow: hidden; }
   .hero-drone-poster { display: block; }
   .hero-drone-poster.is-visible { opacity: 1; }
 }
+
+/* ---------- Telefon: daha kısa, daha derli toplu akış ---------- */
+@media (max-width: 767px) {
+  h2:not(.cinematic-title) br { display: none; }
+  .eyebrow { font-size: 11px; letter-spacing: 0.1em; }
+  /* Hizmetler: simge solda, sekiz kart ekranı gereksiz uzatmasın */
+  .service-card { display: grid; grid-template: auto auto / 30px 1fr; align-content: start; gap: 0 16px; min-height: 0; padding: 22px 20px; }
+  .service-card .icon { margin: 0; }
+  .service-card h3 { margin-top: 3px; }
+  .service-card p { grid-column: 2; margin-top: 6px; }
+  /* Kartın görseli kenardan kenara: dron daha büyük görünür */
+  .fleet-card { padding: 0 20px 24px; }
+  .fleet-media { width: calc(100% + 40px); margin-inline: -20px; border-width: 0 0 1px; aspect-ratio: 5 / 4; }
+  #whatsapp-float { transform: scale(0.9); }
+}
+/* Ekran dışındaki uzun bölümler çizim ve düzen hesabına girmez */
+#faq, #contact, #footer { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+/* Dron kartlarının zemini: düz gri yerine stüdyo fonu */
+.fleet-media { background: radial-gradient(120% 90% at 50% 38%, #F6F6F4 0%, #E9E9E5 58%, #DCDCD7 100%); }

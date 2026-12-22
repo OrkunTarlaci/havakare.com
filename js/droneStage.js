@@ -55,7 +55,8 @@
 // ==========================================================================
 
 import * as THREE from 'three';
-import { createStudioLights } from './scene.js';
+import { gsap } from '../vendor/gsap.min.js';
+import { createRenderer, lightScene, warmUp } from './scene.js';
 import {
   loadDroneRig,
   preloadModel,
@@ -645,7 +646,6 @@ function computeHeroMobileBottomExtension(container, camera, width, height, dist
 function createStageScene(container, orientationGroup, { dark = false, stageKey = null } = {}) {
   const scene = new THREE.Scene();
   scene.background = null;
-  createStudioLights(scene, { dark });
 
   // `mount` is the ONLY object ever added to the scene. Its position is
   // set once, right here, and never touched again by anything.
@@ -684,15 +684,8 @@ function createStageScene(container, orientationGroup, { dark = false, stageKey 
   // PERFORMANS: tüm teknik ayarlar cihaz profilinden gelir (bkz. device.js — iOS / Android /
   // masaüstü ayrı). Görüntü ve hareket her cihazda aynıdır; yalnızca çizim çözünürlüğü,
   // kenar yumuşatma ve GPU tercihi cihaza göre ayarlanır. Stencil kullanılmıyor.
-  const renderer = new THREE.WebGLRenderer({
-    antialias: GL.aa,
-    alpha: true,
-    stencil: false,
-    powerPreference: GL.power,
-  });
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  const renderer = createRenderer();
+  lightScene(scene, { dark });
   // Hero canvas'ı kenarlardan taşacak kadar büyük çizilir (bleed) → en çok piksel orada;
   // bu yüzden onun yoğunluk tavanı daha düşüktür.
   const dprCap = stageKey === 'mini3Pro' ? GL.heroDpr : GL.dpr;
@@ -876,18 +869,9 @@ function createStageScene(container, orientationGroup, { dark = false, stageKey 
 
   fitAndResize();
 
-  // Warm-up: shader'ları ilk animasyon karesinden ÖNCE derle. compileAsync (three r158+)
-  // tarayıcı destekliyorsa (KHR_parallel_shader_compile — Chrome/Android/Edge) derlemeyi
-  // GPU sürücüsünde arka planda yapar; zayıf telefonda ana iş parçacığı yüzlerce ms
-  // kilitlenmez, sayfa/video takılmaz. Desteklemeyen tarayıcıda (Safari) eskisi gibi senkron.
-  let ready;
-  try {
-    ready = renderer.compileAsync
-      ? renderer.compileAsync(scene, camera).catch(() => {})
-      : Promise.resolve(renderer.compile(scene, camera));
-  } catch (e) {
-    ready = Promise.resolve();
-  }
+  // Ekrana çıkmadan önce GPU hazırlığı; bitene kadar tuval gizli (yarım model görünmesin).
+  renderer.domElement.style.visibility = 'hidden';
+  const ready = warmUp(renderer, scene, camera, mount).then(() => { renderer.domElement.style.visibility = ''; });
 
   // Yalnızca GERÇEK boyut değişiminde yeniden hesapla. Telefonda adres çubuğu gizlenip
   // görünürken gelen 1-2 px'lik oynamalar kamerayı/tuvali her kaydırmada yeniden kurmasın.
@@ -2290,7 +2274,9 @@ async function createStage(
         companion.update(performance.now());
       }
       stage.render();
+      return true;
     }
+    return false;
   }
 
   function destroy() {
@@ -2329,8 +2315,13 @@ export async function initDroneStages() {
   }
 
   // Bir konteyner ekrana yaklaşınca (≈ 1 ekran önce) bir kez çalıştırır.
-  function whenNear(container, fn) {
+  const heroSettled = Promise.race([
+    new Promise((r) => window.addEventListener('havakare:hero-ready', r, { once: true })),
+    new Promise((r) => setTimeout(r, 12000)),
+  ]);
+  async function whenNear(container, fn) {
     if (!container) return;
+    await heroSettled; // diğer modeller hero dronuyla bant genişliği için yarışmasın
     if (!('IntersectionObserver' in window)) { fn(); return; }
     const io = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) {
@@ -2369,7 +2360,7 @@ export async function initDroneStages() {
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
     const go = () => { if (done) return; done = true; idle(() => preloadModel(MODEL_URL_MAVIC3), { timeout: 3000 }); };
     window.addEventListener('havakare:video-ready', (e) => {
-      if (e.detail && String(e.detail).includes('hero-bg-video')) setTimeout(go, slow ? 3000 : 1000);
+      if (e.detail === 'hero') setTimeout(go, slow ? 3000 : 1000);
     });
     setTimeout(go, slow ? 25000 : 12000);
   }
@@ -2442,7 +2433,9 @@ export async function initDroneStages() {
   });
 
   function render() {
-    for (let i = 0; i < stages.length; i++) stages[i].render();
+    let drew = false;
+    for (let i = 0; i < stages.length; i++) drew = stages[i].render() || drew;
+    return drew; // loop.js: hiçbir sahne görünmüyorsa kalite ölçülmez
   }
 
   // Yavaş cihazlarda çözünürlüğü kademeli düşürür (stage'ler sonradan eklenebildiği için

@@ -5,8 +5,8 @@
 // Dört kart için dört WebGL bağlamı AÇILMAZ: tek ekran dışı renderer vardır, her
 // karede yalnızca ekranda görünen kartlar sırayla çizilir ve sonuç o kartın kendi
 // 2D tuvaline kopyalanır. Tuval kartın içinde olduğu için sayfayla birlikte doğal
-// kayar; ek model indirmesi yoktur (Mini/Mavic önbellekten klonlanır, FPV ve Avata
-// kodla kurulur — bkz. droneBuilds.js).
+// kayar; ek model indirmesi yoktur (Mini/Mavic önbellekten klonlanır; FPV ve Avata
+// kendi küçük GLB'leriyle gelir — bkz. tools/build-drones.mjs).
 //
 // Kartın fotoğrafı yerinde kalır: 3D hazır olana kadar (ya da WebGL yoksa) o görünür.
 // Çizim, main.js'in tek döngüsüne stage olarak bağlıdır; kare hızı ve kalite düşürme
@@ -14,15 +14,16 @@
 // ==========================================================================
 
 import * as THREE from 'three';
-import { createStudioLights } from './scene.js';
+import { createRenderer, lightScene, warmUp } from './scene.js';
 import {
   loadDroneRig,
   MODEL_URL_MINI3,
   MODEL_URL_MAVIC3,
+  MODEL_URL_FPV,
+  MODEL_URL_AVATA,
   MANUAL_ORIENTATION_OFFSET_Y,
   MANUAL_ORIENTATION_OFFSET_Y_MAVIC3,
 } from './droneModel.js';
-import { buildFpvDrone, buildAvataDrone, createStudioEnv } from './droneBuilds.js';
 import { GL } from './device.js';
 
 const CAMERA_FOV_DEG = 22;
@@ -32,8 +33,8 @@ const AUTO_YAW = 0.32; // rad/sn — kendi kendine yavaş dönüş
 const DRAG_YAW = 0.012; // sürüklenen piksel başına rad
 
 const LOADERS = {
-  fpv: async (env) => buildFpvDrone(env), // async: bir kartın hatası diğerlerini durdurmaz
-  avata: async (env) => buildAvataDrone(env),
+  fpv: () => loadDroneRig(MODEL_URL_FPV, 0),
+  avata: () => loadDroneRig(MODEL_URL_AVATA, 0),
   mavic: () => loadDroneRig(MODEL_URL_MAVIC3, MANUAL_ORIENTATION_OFFSET_Y_MAVIC3),
   mini: () => loadDroneRig(MODEL_URL_MINI3, MANUAL_ORIENTATION_OFFSET_Y),
 };
@@ -95,15 +96,10 @@ export async function initFleetStage() {
   const medias = [...document.querySelectorAll('.fleet-media[data-fleet-model]')];
   if (!medias.length) return null;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: GL.aa, alpha: true, stencil: false, powerPreference: GL.power });
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  const renderer = createRenderer();
   renderer.setClearColor(0x000000, 0);
-
-  const env = createStudioEnv(renderer); // yalnızca kodla kurulan dronların malzemeleri kullanır
   const scene = new THREE.Scene();
-  createStudioLights(scene);
+  const env = lightScene(scene);
   const pad = createPad();
   scene.add(pad.group);
 
@@ -115,7 +111,7 @@ export async function initFleetStage() {
   function fit() {
     const r = medias[0].getBoundingClientRect();
     if (!r.width || !r.height) return;
-    const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, GL.dpr)) * quality;
+    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), GL.dpr) * quality; // 1x ekranda da 1.5x: ince pervaneler tırtıklanmasın;
     bufW = Math.round(r.width * dpr);
     bufH = Math.round(r.height * dpr);
     renderer.setPixelRatio(1);
@@ -171,13 +167,11 @@ export async function initFleetStage() {
     for (const view of views) {
       await breathe();
       try {
-        const rig = await LOADERS[view.media.dataset.fleetModel](env);
+        const rig = await LOADERS[view.media.dataset.fleetModel]();
         view.tilt.add(rig.orientationGroup);
         view.animateProps = rig.animateProps;
         await breathe();
-        view.holder.visible = true; // derleme yalnızca görünür nesneleri kapsar
-        try { await renderer.compileAsync(scene, camera); } catch (_) { /* ilk çizimde derlenir */ }
-        view.holder.visible = false;
+        await warmUp(renderer, scene, camera, view.holder);
         view.ready = true;
       } catch (err) {
         console.warn('Fleet drone failed:', err); // kartta fotoğraf kalır
@@ -250,12 +244,14 @@ export async function initFleetStage() {
   }
 
   function render() {
-    if (!bufW) return;
+    if (!bufW) return false;
     const now = performance.now();
+    let drew = false;
     for (let i = 0; i < views.length; i++) {
       const v = views[i];
-      if (v.ready && v.visible) drawView(v, now);
+      if (v.ready && v.visible) { drawView(v, now); drew = true; }
     }
+    return drew;
   }
 
   function setQualityScale(scale) {
