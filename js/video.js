@@ -10,20 +10,22 @@
 // video oynamaya başlayınca üstünde belirir. Video hiç gelmezse poster kalır.
 // ==========================================================================
 
-import { netTier, VIDEO, OS } from './device.js';
+import { netTier, isWideNet, VIDEO, OS } from './device.js';
 
 const BASE = 'https://res.cloudinary.com/tyrtartu/video/upload/';
+// Orijinal çekimin (2560×1440) üst ve alt kenarında ince siyah çizgi var; kırpılır.
+const TRIM = 'c_crop,g_center,h_1430,w_2542';
 const CLIPS = {
-  hero: { id: 'v1793225596/1029_2', start: 0, ratio: 16 / 9, seconds: { slow: 12, phone: 24, desktop: 0 } },
+  hero: { id: 'v1793225596/1029_2', trim: TRIM, start: 0, ratio: 16 / 9, seconds: { slow: 12, phone: 24, desktop: 0 } },
   manifesto: {
     id: 'v1793226222/Dji_Fpv_Drone_-_Cinematic_Footage_-_Car_Chasing_-_Brask_Productions_818p',
     start: 8, ratio: 1920 / 818, seconds: { slow: 12, phone: 24, desktop: 24 }, tall: { slow: 360, phone: 408 },
   },
-  cinematic: { id: 'v1793225596/1029_2', start: 30, ratio: 16 / 9, seconds: { slow: 15, phone: 15, desktop: 15 }, tall: { slow: 360, phone: 540 } },
+  cinematic: { id: 'v1793225596/1029_2', trim: TRIM, start: 30, ratio: 16 / 9, seconds: { slow: 15, phone: 15, desktop: 15 }, tall: { slow: 360, phone: 540 } },
 };
 // tall: telefonda bölüm dikey, çekim yatay. Yatay dosya ~5 kat büyütülüp bulanıklaşırdı; bunun
 // yerine 1:2 kırpılmış sürüm istenir (genişlik px) — görünen kısım kaynağın tam çözünürlüğünde.
-const WIDTHS = [640, 960, 1280, 1920];
+const WIDTHS = [640, 960, 1280, 1920, 2560];
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const once = (type, test = () => true) => new Promise((r) => {
@@ -49,17 +51,18 @@ async function pickCodec(width) {
 }
 
 /** Videonun ekranda gerçekten kapladığı genişlik (object-fit: cover) × ekran yoğunluğu. */
-function pickWidth(video, clip, tier) {
+function pickWidth(video, clip, tier, rich) {
   const box = video.parentElement.getBoundingClientRect();
   const shown = Math.max(box.width, box.height * clip.ratio);
-  const need = shown * Math.min(window.devicePixelRatio || 1, VIDEO.maxDpr);
-  const allowed = WIDTHS.filter((w) => w <= (tier === 'low' ? (OS === 'desktop' ? 960 : 640) : VIDEO.maxWidth));
-  return allowed.find((w) => w >= need * 0.85) || allowed[allowed.length - 1];
+  const floor = rich && OS === 'desktop' ? 1920 : 0;
+  const need = shown * Math.min(window.devicePixelRatio || 1, rich ? 2 : VIDEO.maxDpr);
+  const allowed = WIDTHS.filter((w) => w <= (tier === 'low' ? (OS === 'desktop' ? 960 : 640) : rich && OS === 'desktop' ? 2560 : VIDEO.maxWidth));
+  return allowed.find((w) => w >= Math.max(need * 0.85, floor)) || allowed[allowed.length - 1];
 }
 
-function clipUrl(clip, codec, width, seconds, tall) {
-  const cut = (clip.start ? `so_${clip.start},` : '') + (seconds ? `du_${seconds},` : '');
-  return `${BASE}${cut}f_mp4,vc_${codec},ac_none,fps_30,q_auto:good,${tall ? `c_fill,ar_1:2,w_${width}` : `w_${width},c_limit`}/${clip.id}.mp4`;
+function clipUrl(clip, codec, width, seconds, tall, quality) {
+  const cut = [clip.start && `so_${clip.start}`, seconds && `du_${seconds}`, clip.trim].filter(Boolean).join(',');
+  return `${BASE}${cut ? cut + '/' : ''}f_mp4,vc_${codec},ac_none,fps_30,q_auto:${quality},${tall ? `c_fill,ar_1:2,w_${width}` : `w_${width},c_limit`}/${clip.id}.mp4`;
 }
 
 function setup(video) {
@@ -91,10 +94,16 @@ function setup(video) {
     if (tier === 'off') return; // veri tasarrufu: yalnızca poster
     const box = video.parentElement.getBoundingClientRect();
     const tall = Boolean(clip.tall) && box.height > box.width * 1.3;
-    let width = tall ? clip.tall[tier === 'low' ? 'slow' : 'phone'] : pickWidth(video, clip, tier);
+    // Ana ekran videosu geniş hatta en yüksek kalitede (AV1, 2560 px'e kadar).
+    const rich = name === 'hero' && isWideNet();
+    let width = tall ? clip.tall[tier === 'low' ? 'slow' : 'phone'] : pickWidth(video, clip, tier, rich);
     const codec = await pickCodec(tall ? 960 : width);
     const seconds = clip.seconds[tier === 'low' ? 'slow' : OS === 'desktop' ? 'desktop' : 'phone'];
-    const load = (c) => { video.src = clipUrl(clip, c, width, seconds, tall); play(); };
+    const load = (c) => {
+      if (c === 'h264') width = Math.min(width, 1920); // H.264'te 2560 px iki kat büyük dosya demek
+      video.src = clipUrl(clip, c, width, seconds, tall, rich ? 'best' : 'good');
+      play();
+    };
     video.addEventListener('error', () => load('h264'), { once: true });
 
     // Gerçekten takılırsa (3 kez) bir kademe küçük dosyaya geç, kaldığı yerden sürdür.

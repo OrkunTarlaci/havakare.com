@@ -44,6 +44,13 @@ export function reportThroughput(bytes, ms) {
   if (typeof window !== 'undefined' && window.__havakareDevice) window.__havakareDevice.measuredMbps = +measuredMbps.toFixed(2);
 }
 
+/** Hat geniş mi? (model indirilirken ölçülen hız) — hero videosu en yüksek kalitede istenir. */
+export function isWideNet() {
+  if (netTier() !== 'high') return false;
+  if (measuredMbps) return measuredMbps >= 4;
+  return ((nav.connection || {}).downlink || 0) >= 8; // model önbellekten geldi: tarayıcının tahmini
+}
+
 export function netTier() {
   if (NET_OVERRIDE === 'low' || NET_OVERRIDE === 'off' || NET_OVERRIDE === 'high') return NET_OVERRIDE;
   const c = nav.connection || {};
@@ -120,7 +127,7 @@ export const GL = GL_PROFILES[OS][HW];
 // video boyutu sınırlı tutulur (1600 px video zayıf Android'de kasmanın ana sebebiydi).
 export const VIDEO = OS === 'desktop'
   ? { maxDpr: 1.5, maxWidth: HW === 'low' ? 1280 : 1920 }
-  : { maxDpr: 2, maxWidth: HW === 'high' ? 1280 : 960 };
+  : { maxDpr: 2, maxWidth: HW === 'low' ? 960 : 1280 };
 
 // Geliştirme kolaylığı: konsolda window.__havakareDevice ile görülebilir.
 if (typeof window !== 'undefined') {

@@ -82,7 +82,7 @@ export async function writeGlb(file, { nodes, roots, materials, images = [], tex
     }
     if (mesh.color) {
       const c = new Uint8Array(count * 4);
-      order.forEach((v, i) => { const q = Math.round(mesh.color[v] * 255); c.set([q, q, q, 255], i * 4); });
+      order.forEach((v, i) => { const q = Math.round(mesh.color[v] * 255); c.set([q, q, q, mesh.alpha ? Math.round(mesh.alpha[v] * 255) : 255], i * 4); });
       accessors.push({ bufferView: vview(c, count, 4), componentType: 5121, normalized: true, count, type: 'VEC4' });
       attributes.COLOR_0 = accessors.length - 1;
     }
