@@ -48,7 +48,7 @@ export function reportThroughput(bytes, ms) {
 export function isWideNet() {
   if (netTier() !== 'high') return false;
   if (measuredMbps) return measuredMbps >= 4;
-  return ((nav.connection || {}).downlink || 0) >= 8; // model önbellekten geldi: tarayıcının tahmini
+  return ((nav.connection || {}).downlink || 0) >= 8; // model önbellekten geldi; tarayıcının tahmini en çok 10 olur
 }
 
 export function netTier() {

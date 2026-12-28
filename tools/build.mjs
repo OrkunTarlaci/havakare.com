@@ -19,6 +19,7 @@ if (!esbuild) throw new Error('esbuild bulunamadı: npm install');
 
 const hash = (f) => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex').slice(0, 8);
 const url = (f) => `./${f}?h=${hash(f)}`;
+const heroMaster = 'video/hero-2560.mp4';
 const models = { __MINI3__: 'models/dji_mini_3_pro.glb', __MAVIC3__: 'models/dji_mavic_3.glb', __FPV__: 'models/fpv.glb', __AVATA__: 'models/avata.glb' };
 
 fs.rmSync('dist', { recursive: true, force: true });
@@ -27,7 +28,7 @@ const result = await esbuild.build({
   entryPoints: { app: 'js/main.js' }, bundle: true, splitting: true, format: 'esm', minify: !process.env.HK_DEV, target, outdir: 'dist', legalComments: 'none',
   chunkNames: '[name]-[hash]', metafile: true, logLevel: 'warning', supported: { destructuring: true }, // esbuild Safari 14 için hatalı uyarı veriyor
   alias: { three: './vendor/three/three.module.min.js', 'three/addons': './vendor/three/addons' },
-  define: Object.fromEntries(Object.entries(models).map(([k, f]) => [k, JSON.stringify(url(f))])),
+  define: { ...Object.fromEntries(Object.entries(models).map(([k, f]) => [k, JSON.stringify(url(f))])), __HERO_MASTER__: JSON.stringify(url(heroMaster)) },
 });
 
 if (result.warnings.length) throw new Error('Derleme uyarısı var: yayınlanmadı (yukarıya bak)');

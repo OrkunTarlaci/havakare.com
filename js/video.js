@@ -16,7 +16,8 @@ const BASE = 'https://res.cloudinary.com/tyrtartu/video/upload/';
 // Orijinal çekimin (2560×1440) üst ve alt kenarında ince siyah çizgi var; kırpılır.
 const TRIM = 'c_crop,g_center,h_1430,w_2542';
 const CLIPS = {
-  hero: { id: 'v1793225596/1029_2', trim: TRIM, start: 0, ratio: 16 / 9, seconds: { slow: 12, phone: 24, desktop: 0 } },
+  // master: orijinalden üretilmiş, netleştirilmiş 2560 px sürüm (AV1 10 bit) — geniş hatlı masaüstü
+  hero: { id: 'v1793225596/1029_2', master: __HERO_MASTER__, trim: TRIM, start: 0, ratio: 16 / 9, seconds: { slow: 12, phone: 24, desktop: 0 } },
   manifesto: {
     id: 'v1793226222/Dji_Fpv_Drone_-_Cinematic_Footage_-_Car_Chasing_-_Brask_Productions_818p',
     start: 8, ratio: 1920 / 818, seconds: { slow: 12, phone: 24, desktop: 24 }, tall: { slow: 360, phone: 408 },
@@ -99,9 +100,11 @@ function setup(video) {
     let width = tall ? clip.tall[tier === 'low' ? 'slow' : 'phone'] : pickWidth(video, clip, tier, rich);
     const codec = await pickCodec(tall ? 960 : width);
     const seconds = clip.seconds[tier === 'low' ? 'slow' : OS === 'desktop' ? 'desktop' : 'phone'];
+    let master = rich && OS === 'desktop' && codec === 'av1' ? clip.master : null;
+    if (master) width = 2560;
     const load = (c) => {
       if (c === 'h264') width = Math.min(width, 1920); // H.264'te 2560 px iki kat büyük dosya demek
-      video.src = clipUrl(clip, c, width, seconds, tall, rich ? 'best' : 'good');
+      video.src = (c === 'av1' && master) || clipUrl(clip, c, width, seconds, tall, rich ? 'best' : 'good');
       play();
     };
     video.addEventListener('error', () => load('h264'), { once: true });
@@ -112,6 +115,7 @@ function setup(video) {
       if (!visible || document.hidden || video.currentTime < 0.5 || ++stalls !== 3 || tall || width === WIDTHS[0]) return;
       const at = video.currentTime;
       width = WIDTHS[WIDTHS.indexOf(width) - 1];
+      master = null;
       load(codec);
       video.addEventListener('loadedmetadata', () => { video.currentTime = at; }, { once: true });
     });

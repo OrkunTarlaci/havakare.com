@@ -1593,3 +1593,73 @@ body.wa-picker-open { overflow: hidden; }
 #faq, #contact, #footer { content-visibility: auto; contain-intrinsic-size: auto 900px; }
 /* Dron kartlarının zemini: düz gri yerine stüdyo fonu */
 .fleet-media { background: radial-gradient(120% 90% at 50% 38%, #F6F6F4 0%, #E9E9E5 58%, #DCDCD7 100%); }
+
+/* ==========================================================================
+   Çekim öne çıksın: video üstünde beyaz perde (pus) yok. Video kenardan kenara net durur;
+   beyaz yazının arkasında yalnızca yazı tarafında, yumuşak bir koyu geçiş vardır.
+   Menü şeridi en üstte de açık zeminlidir: logo ve bağlantılar her karede okunur.
+   ========================================================================== */
+#navbar, #navbar.is-scrolled {
+  background: rgba(247, 247, 245, 0.97);
+  border-bottom: 1px solid var(--aeron-silver);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#navbar.on-dark { color: var(--text-primary); }
+#navbar.on-dark .nav-cta { border-color: var(--aeron-dark); }
+
+.manifesto-inner {
+  --text-primary: #FFFFFF;
+  --text-secondary: rgba(255, 255, 255, 0.86);
+  --aeron-silver: rgba(255, 255, 255, 0.3);
+  color: var(--text-primary);
+}
+.manifesto-inner .eyebrow { color: #FF9A8C; }
+.manifesto-inner .eyebrow::before { background: currentColor; }
+.manifesto-head, .manifesto-desc, .manifesto-emphasis { text-shadow: 0 1px 14px rgba(8, 12, 16, 0.35); }
+.manifesto-bg { background-color: #2A2D2B; }
+.manifesto-bg-overlay {
+  background: linear-gradient(270deg,
+    rgba(10, 14, 16, 0.52) 0%,
+    rgba(10, 14, 16, 0.46) 40%,
+    rgba(10, 14, 16, 0.32) 54%,
+    rgba(10, 14, 16, 0.1) 68%,
+    rgba(10, 14, 16, 0) 80%);
+}
+
+@media (min-width: 768px) {
+  .hero-text {
+    --text-primary: #FFFFFF;
+    --text-secondary: rgba(255, 255, 255, 0.9);
+    --aeron-gray: rgba(255, 255, 255, 0.75);
+    text-shadow: 0 1px 18px rgba(6, 12, 20, 0.4);
+  }
+  .hero-text .eyebrow { color: #FFB1A6; }
+  .hero-text .eyebrow::before { background: currentColor; }
+  .hero-text .btn-primary { background: #FFFFFF; color: #14140F; text-shadow: none; }
+  .hero-text .btn-primary:hover { background: #ECECE8; }
+  .hero-text .btn-secondary { border-color: rgba(255, 255, 255, 0.75); color: #FFFFFF; }
+  .hero-text .btn-secondary:hover { background: rgba(255, 255, 255, 0.16); }
+  .hero-bg-overlay {
+    background: linear-gradient(90deg,
+      rgba(8, 14, 22, 0.66) 0%,
+      rgba(8, 14, 22, 0.56) 26%,
+      rgba(8, 14, 22, 0.36) 42%,
+      rgba(8, 14, 22, 0.12) 56%,
+      rgba(8, 14, 22, 0) 68%);
+  }
+}
+@media (max-width: 767px) {
+  /* Telefonda video ayrı bir pencere: yalnızca en altında, yazıya geçişte kısa bir erime */
+  .hero-bg-overlay { background: linear-gradient(to bottom, rgba(242, 242, 240, 0) 88%, #F2F2F0 100%); }
+  .hero-inner { padding-top: calc(var(--hero-video-h) - var(--nav-height) + 16px); }
+  .manifesto-bg-overlay {
+    background: linear-gradient(to bottom,
+      rgba(10, 14, 16, 0.54) 0%,
+      rgba(10, 14, 16, 0.44) 24%,
+      rgba(10, 14, 16, 0.08) 37%,
+      rgba(10, 14, 16, 0.08) 52%,
+      rgba(10, 14, 16, 0.56) 64%,
+      rgba(10, 14, 16, 0.68) 100%);
+  }
+}
