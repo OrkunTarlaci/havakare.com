@@ -39,7 +39,7 @@ export const PROP_HUBS_MINI3 = [
 // Radians per second. Fast enough to read as a spinning rotor, slow enough
 // not to alias into a "backwards" wagon-wheel at 60 fps.
 export const PROP_SPIN_RAD_PER_SEC = 38;
-const TRAIL_SPIN_RAD_PER_SEC = 22;
+const MULTI_BLADE_SPIN_RAD_PER_SEC = 22;
 
 export function isPropPivot(node) {
   return node && node.userData && node.userData.isPropPivot === true;
@@ -144,11 +144,11 @@ export function createPropAnimator(root) {
     const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05);
     last = now;
     for (let i = 0; i < pivots.length; i++) {
-      // Dönüş izli pervaneler (FPV, Avata) aynı sakin hızda döner; hız hissini iz verir.
+      // Envanterdeki 3-4 kanatlı pervaneler (FPV, Avata) aynı sakin hızda döner.
       // Kare başına dönüş sınırlıdır: iki kanat arasının üçte birini geçerse göz pervaneyi
       // titriyor ya da geri dönüyor sanır (araba jantı etkisi).
       const { propDir, propBlades = 2 } = pivots[i].userData;
-      const step = propBlades > 2 ? Math.min(TRAIL_SPIN_RAD_PER_SEC * dt, 0.5) : Math.min(PROP_SPIN_RAD_PER_SEC * dt, 1.05);
+      const step = propBlades > 2 ? Math.min(MULTI_BLADE_SPIN_RAD_PER_SEC * dt, 0.5) : Math.min(PROP_SPIN_RAD_PER_SEC * dt, 1.05);
       pivots[i].rotation.y += propDir * step;
     }
   };

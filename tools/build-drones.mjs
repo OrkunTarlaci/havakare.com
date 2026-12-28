@@ -260,7 +260,7 @@ async function save(file, statics, props, mats, decals = []) {
   let verts = nodes.reduce((a, n) => a + n.mesh.position.length / 3, 0);
   props.forEach(({ name, at, dir, part, blur }) => {
     const children = flat(part).map((g) => { nodes.push({ name: 'prop_' + g.mat, mesh: { material: names.indexOf(g.mat), ...weld(g) } }); verts += nodes.at(-1).mesh.position.length / 3; return nodes.length - 1; });
-    nodes.push({ name: 'prop_blur_optic', mesh: { material: names.indexOf('prop_blur_optic'), ...trail(blur, dir) } }); children.push(nodes.length - 1);
+    if (blur.strength) nodes.push({ name: 'prop_blur_optic', mesh: { material: names.indexOf('prop_blur_optic'), ...trail(blur, dir) } }) && children.push(nodes.length - 1);
     nodes.push({ name: 'PROP_' + name, translation: at, extras: { isPropPivot: true, propDir: dir, propBlades: blur.blades }, children });
     roots.push(nodes.length - 1);
   });
@@ -310,7 +310,7 @@ const CORNERS = [['FL', 1, 1, -1], ['FR', -1, 1, 1], ['RL', 1, -1, 1], ['RR', -1
     const p = new Part(), b = blade({ radius: 0.43, chord: 0.112, root: 0.028, dir });
     for (let i = 0; i < 3; i++) p.at(b, 'prop_glass', 0, 0, 0, 0, (i / 3) * TAU, 0);
     p.at(chamferCyl(0.033, 0.032, 0.005, 24), 'smoke', 0, 0, 0); p.at(chamferCyl(0.02, 0.024, 0.004, 6), 'steel', 0, 0.026, 0); p.at(cyl(0.007, 0.007, 0.012, 8), 'steel', 0, 0.042, 0);
-    props.push({ name, at: [mx, 0.147, mz], dir, part: p, blur: { blades: 3, radius: 0.43, inner: 0.05, y: 0.004, span: 1, strength: 0.36 } });
+    props.push({ name, at: [mx, 0.147, mz], dir, part: p, blur: { blades: 3 } /* açık pervanede iz, zeminde leke gibi duruyor */ });
   }
   // yan destekler (ön ve arka kolu bağlar)
   for (const x of [1, -1]) s.rod([x * 0.34, 0.014, 0.34], [x * 0.34, 0.014, -0.34], 0.007, 'black', 8);
@@ -351,7 +351,7 @@ const CORNERS = [['FL', 1, 1, -1], ['FR', -1, 1, 1], ['RL', 1, -1, 1], ['RR', -1
   await save('models/fpv.glb', s, props, {
     carbon: { color: 0xb4b4ba, rough: 0.46, metal: 0.15, map: 18 }, black: { color: 0x17171a, rough: 0.45, metal: 0.25 }, rubber: { color: 0x141416, rough: 0.85 }, silver: { color: 0xc9ccd0, rough: 0.26, metal: 0.95 },
     steel: { color: 0x9da0a6, rough: 0.3, metal: 1 }, teal: { color: 0x1fa3b8, rough: 0.32, metal: 0.6 }, copper: { color: 0xa9683a, rough: 0.4, metal: 0.8 }, board: { color: 0x14202c, rough: 0.6 }, yellow: { color: 0xd9a514, rough: 0.55 }, red: { color: 0x9c1c14, rough: 0.6 },
-    smoke: { color: 0x4a4c4d, rough: 0.35 }, prop_glass: { color: 0x26292b, rough: 0.42, alpha: 0.7 }, prop_blur_optic: { color: 0x26292b, rough: 1, alpha: 1 }, lens_glass: { color: 0x101a30, rough: 0.05, metal: 0.9 },
+    smoke: { color: 0x4a4c4d, rough: 0.35 }, prop_glass: { color: 0x26292b, rough: 0.42, alpha: 0.7 }, lens_glass: { color: 0x101a30, rough: 0.05, metal: 0.9 },
   });
 }
 
@@ -446,7 +446,7 @@ const CORNERS = [['FL', 1, 1, -1], ['FR', -1, 1, 1], ['RL', 1, -1, 1], ['RR', -1
     p.at(softBox(0.074, 0.006, 0.024, 0.0025, 1), 'rib', 0, 0.034, 0);
     for (const q of [1, -1]) p.at(chamferCyl(0.0095, 0.006, 0.002, 14), 'metal', q * 0.026, 0.037, 0);
     if (dir === 1) for (const q of [0, Math.PI]) p.at(new THREE.TorusGeometry(0.0475, 0.0034, 6, 14, 1.7).rotateX(Math.PI / 2), 'orange', 0, 0.032, 0, 0, q + 0.7, 0);
-    props.push({ name, at: [cx, 0.024, cz], dir, part: p, blur: { blades: 4, radius: 0.262, inner: 0.05, y: 0.004, span: 1, strength: 0.72 } });
+    props.push({ name, at: [cx, 0.024, cz], dir, part: p, blur: { blades: 4, radius: 0.262, inner: 0.05, y: 0.004, span: 1, strength: 0.45 } });
   }
   // baskılar: gövdedeki logo (üst yarı) ve kamera kutusundaki yazı (alt yarı)
   const [ty, tz] = on(0.082);
