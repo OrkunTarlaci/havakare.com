@@ -25,10 +25,15 @@ let envPixels = null;
 function studioEnv() {
   if (!envPixels) {
     const lut = new Uint16Array(256).map((_, i) => THREE.DataUtils.toHalfFloat(6 * Math.pow(i / 255, 2.2)));
-    const bin = atob(DATA);
+    const px = new Uint8Array(W * H);
     envPixels = new Uint16Array(W * H * 4);
-    for (let i = 0, o = 0; i < bin.length; i++, o += 4) {
-      envPixels[o] = envPixels[o + 1] = envPixels[o + 2] = lut[bin.charCodeAt(i)];
+    for (let i = 0, at = 0, o = 0; i < px.length; i++, o += 4) {
+      let v = DATA.charCodeAt(at++); // komşulardan tahmine göre fark (bkz. tools/lib/env-pack.mjs)
+      if (v === 126) { v = parseInt(DATA.substr(at, 2), 16); at += 2; } else v = v === 33 ? 12 : v - 80;
+      const l = i % W ? px[i - 1] : 0, u = i >= W ? px[i - W] : 0, c = i % W && i >= W ? px[i - W - 1] : 0;
+      const p = l + u - c, dl = Math.abs(p - l), du = Math.abs(p - u), dc = Math.abs(p - c);
+      px[i] = v + (dl <= du && dl <= dc ? l : du <= dc ? u : c);
+      envPixels[o] = envPixels[o + 1] = envPixels[o + 2] = lut[px[i]];
       envPixels[o + 3] = 15360; // 1.0
     }
   }
@@ -58,9 +63,10 @@ const breathe = () => new Promise((r) => setTimeout(r, 0));
 /**
  * Modeli ekrana çıkmadan önce GPU'ya hazırlar: shader'lar arka planda derlenir, parçalar tek tek
  * yüklenir. Hepsi ilk karede yüklenseydi yavaş telefon yarım saniyeden uzun donardı.
- * `root` yalnızca her adımın kendi çizimi sırasında görünürdür.
+ * `root` yalnızca her adımın kendi çizimi sırasında görünürdür. Sahne o sırada zaten
+ * ekrandaysa `after` ile asıl görüntü hemen üstüne çizdirilir.
  */
-export async function warmUp(renderer, scene, camera, root) {
+export async function warmUp(renderer, scene, camera, root, after = null) {
   const shown = root.visible;
   root.visible = true;
   const compiled = renderer.compileAsync(scene, camera).catch(() => {});
@@ -76,6 +82,7 @@ export async function warmUp(renderer, scene, camera, root) {
     renderer.render(scene, camera);
     root.visible = shown;
     meshes.forEach(([m, visible, culled]) => { m.visible = visible; m.frustumCulled = culled; });
+    if (after) after(); // ekrandaki sahne aynı karede yeniden çizilir: hazırlık görünmez
     await breathe();
   }
 }

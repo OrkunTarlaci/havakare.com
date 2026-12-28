@@ -20,16 +20,17 @@
 // ==========================================================================
 
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
-import { splitPropellers, createPropAnimator, createClipPropAnimator, holdPropsAtRest } from './droneProps.js';
+import { parseGlb } from './glb.js';
+import { createPropAnimator, holdPropsAtRest } from './droneProps.js';
 import { reportThroughput } from './device.js';
 
 // Hero stage model ("Gökyüzünden bakınca hikâye değişir.") — the site's
 // MAIN drone. Relative path so it keeps resolving correctly under a GitHub
 // Pages project subpath (e.g. https://user.github.io/repo/) — never made
 // absolute/root-based.
+// Yavaş hatta önce hafif sürüm (≈100 KB) uçar, ultra sürüm arkadan inip havada yerine geçer
+// (bkz. droneStage.js → upgradeModel). İkisi de tools/build-dji.mjs ile aynı asıldan üretilir.
+export const MODEL_URL_MINI3_LITE = __MINI3_LITE__;
 export const MODEL_URL_MINI3 = __MINI3__; // adresler derlemede yazılır (tools/build.mjs)
 
 // Cinematic (dark, "KADRAJ BİZİM İÇİN HER ŞEY" / "Görmek değil. Doğru
@@ -37,6 +38,9 @@ export const MODEL_URL_MINI3 = __MINI3__; // adresler derlemede yazılır (tools
 // görüntüyü yakalamak başka bir iş.") stage. Same relative-path rule
 // applies.
 export const MODEL_URL_MAVIC3 = __MAVIC3__;
+
+/** Ultra model → önce uçacak hafif sürümü. */
+export const LITE = { [MODEL_URL_MINI3]: MODEL_URL_MINI3_LITE, [MODEL_URL_MAVIC3]: __MAVIC3_LITE__ };
 
 // Envanter kartları: tools/build-drones.mjs ile üretilen modeller.
 export const MODEL_URL_FPV = __FPV__;
@@ -70,7 +74,7 @@ export const MANUAL_ORIENTATION_OFFSET_Y = 0;
 // corrected value here.
 export const MANUAL_ORIENTATION_OFFSET_Y_MAVIC3 = 0;
 
-const isDebug = new URLSearchParams(window.location.search).has('debug');
+const isDebug = __DEV__ && new URLSearchParams(window.location.search).has('debug');
 
 function isFrontHintName(name) {
   const n = name.toLowerCase();
@@ -90,9 +94,6 @@ function isRearHintName(name) {
 // there is exactly one network request per unique model URL, no matter
 // how many stages end up using it.
 const templatePromises = new Map();
-// GLB'nin kendi animasyon klipleri (örn. dji_mavic_3.glb -> "SpinProps"), şablon
-// sahne ile aynı anahtarla saklanır (userData klonlamada bozulacağı için ayrı Map).
-const clipsByTemplate = new WeakMap();
 
 // ---- SAĞLAM İNDİRME ----------------------------------------------------------
 // GLB, GLTFLoader.load yerine kendi fetch'imizle indirilir:
@@ -155,34 +156,35 @@ function loadTemplateScene(modelUrl, priority = 'auto') {
   if (!templatePromises.has(modelUrl)) {
     templatePromises.set(
       modelUrl,
-      new Promise((resolve, reject) => {
-        const loader = new GLTFLoader();
-        loader.setMeshoptDecoder(MeshoptDecoder); // modeller meshopt ile sıkıştırıldı (≈0.5 MB)
-        const fail = (err) => {
-          // Yavaş/kopan hatta bir sonraki denemede yeniden indirilebilsin (önbellekte
-          // reddedilmiş söz kalırsa dron o sayfa açıkken bir daha hiç gelmezdi).
-          templatePromises.delete(modelUrl);
-          reject(err);
-        };
-        fetchModelBuffer(modelUrl, priority).then((buffer) => loader.parse(
-          buffer,
-          modelUrl.replace(/[^/]*$/, ''),
-          (gltf) => {
-            // Mini 3 Pro: pervaneleri (4 adet) birleşik mesh'lerden ayırıp
-            // döndürülebilir pivotlara böler (bkz. droneProps.js). Hata olursa
-            // model eskisi gibi (pervaneler duran halde) gösterilir.
-            if (modelUrl.includes('dji_mini_3_pro')) {
-              try { splitPropellers(gltf.scene); } catch (e) { console.warn('Propeller split failed:', e); }
-            }
-            clipsByTemplate.set(gltf.scene, gltf.animations || []);
-            resolve(gltf.scene);
-          },
-          fail
-        )).catch(fail);
+      fetchModelBuffer(modelUrl, priority).then(parseGlb).then((scene) => { loaded.add(modelUrl); return scene; }).catch((err) => {
+        // Yavaş/kopan hatta bir sonraki denemede yeniden indirilebilsin (önbellekte
+        // reddedilmiş söz kalırsa dron o sayfa açıkken bir daha hiç gelmezdi).
+        templatePromises.delete(modelUrl);
+        throw err;
       })
     );
   }
   return templatePromises.get(modelUrl);
+}
+
+/** Model bu tarayıcıda zaten duruyor mu? (tekrar ziyaret: hafif sürüme gerek kalmaz) */
+export async function isModelCached(modelUrl) {
+  try { return Boolean(await caches.match(modelUrl)); } catch (_) { return false; }
+}
+
+const loaded = new Set();
+/** Model indi ve ayrıştırıldı mı? */
+export const isModelLoaded = (modelUrl) => loaded.has(modelUrl);
+
+/** Yerini ultra sürüme bırakan hafif modelin belleğini boşaltır. */
+export async function releaseModel(modelUrl) {
+  const scene = await templatePromises.get(modelUrl);
+  templatePromises.delete(modelUrl);
+  if (scene) scene.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    ['map', 'roughnessMap', 'normalMap'].forEach((k) => { if (o.material[k]) o.material[k].dispose(); });
+  });
 }
 
 
@@ -212,14 +214,18 @@ export function preloadModel(modelUrl) {
  */
 export async function loadDroneRig(modelUrl = MODEL_URL_MINI3, manualOrientationOffsetY = MANUAL_ORIENTATION_OFFSET_Y) {
   // Hero modeli (Mini 3 Pro) en yüksek öncelikle iner; diğerleri normal öncelikle.
-  const template = await loadTemplateScene(modelUrl, modelUrl === MODEL_URL_MINI3 ? 'high' : 'auto');
-  const rawModel = cloneSkeleton(template);
-  return buildRig(rawModel, manualOrientationOffsetY, clipsByTemplate.get(template) || []);
+  const template = await loadTemplateScene(modelUrl, modelUrl === MODEL_URL_MINI3 || modelUrl === MODEL_URL_MINI3_LITE ? 'high' : 'auto');
+  const rawModel = template.clone(true);
+  return buildRig(rawModel, manualOrientationOffsetY);
 }
 
-function buildRig(rawModel, manualOrientationOffsetY, clips = []) {
+function buildRig(rawModel, manualOrientationOffsetY) {
   // ---- 1. Real bounding box analysis (THREE.Box3) ----
-  const box = new THREE.Box3().setFromObject(rawModel);
+  // Üretilen modeller ölçüsünü taşır: hafif ve ultra sürüm birebir aynı yere oturur.
+  const known = rawModel.userData.box;
+  const box = known
+    ? new THREE.Box3(new THREE.Vector3(...known.slice(0, 3)), new THREE.Vector3(...known.slice(3)))
+    : new THREE.Box3().setFromObject(rawModel);
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
   box.getSize(size);
@@ -298,9 +304,7 @@ function buildRig(rawModel, manualOrientationOffsetY, clips = []) {
     normalizedDroneModel,
     autoYawCorrection,
     // Pervaneleri her karede döndürür (pervane pivotu yoksa null).
-    // GLB kendi pervane animasyonunu (SpinProps) getiriyorsa onu oynatır,
-    // aksi halde (Mini 3 Pro) bölünmüş pivotları döndürür.
-    animateProps: clips.length ? createClipPropAnimator(rawModel, clips) : createPropAnimator(rawModel),
+    animateProps: createPropAnimator(rawModel),
   };
 }
 

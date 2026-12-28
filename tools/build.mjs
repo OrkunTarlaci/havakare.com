@@ -8,6 +8,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
+import { slimThree } from './slim-three.mjs';
+
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
 process.chdir(root);
@@ -20,15 +22,16 @@ if (!esbuild) throw new Error('esbuild bulunamadı: npm install');
 const hash = (f) => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex').slice(0, 8);
 const url = (f) => `./${f}?h=${hash(f)}`;
 const videos = { __HERO_WIDE__: 'video/hero-2560.mp4', __ROAD_WIDE__: 'video/road-2560.mp4', __ROAD_TALL__: 'video/road-tall.mp4', __ROAD_TALL_H264__: 'video/road-tall-h264.mp4' };
-const models = { __MINI3__: 'models/dji_mini_3_pro.glb', __MAVIC3__: 'models/dji_mavic_3.glb', __FPV__: 'models/fpv.glb', __AVATA__: 'models/avata.glb' };
+const models = { __MINI3__: 'models/mini.glb', __MINI3_LITE__: 'models/mini-lite.glb', __MAVIC3__: 'models/mavic.glb', __MAVIC3_LITE__: 'models/mavic-lite.glb', __FPV__: 'models/fpv.glb', __AVATA__: 'models/avata.glb' };
 
 fs.rmSync('dist', { recursive: true, force: true });
 const target = ['es2020', 'safari14', 'chrome87', 'firefox78'];
 const result = await esbuild.build({
   entryPoints: { app: 'js/main.js' }, bundle: true, splitting: true, format: 'esm', minify: !process.env.HK_DEV, target, outdir: 'dist', legalComments: 'none',
   chunkNames: '[name]-[hash]', metafile: true, logLevel: 'warning', supported: { destructuring: true }, // esbuild Safari 14 için hatalı uyarı veriyor
+  plugins: [slimThree],
   alias: { three: './vendor/three/three.module.min.js', 'three/addons': './vendor/three/addons' },
-  define: Object.fromEntries(Object.entries({ ...models, ...videos }).map(([k, f]) => [k, JSON.stringify(url(f))])),
+  define: { __DEV__: String(Boolean(process.env.HK_DEV)), ...Object.fromEntries(Object.entries({ ...models, ...videos, __ITALIC__: 'fonts/fraunces-italic.woff2' }).map(([k, f]) => [k, JSON.stringify(url(f))])) },
 });
 
 if (result.warnings.length) throw new Error('Derleme uyarısı var: yayınlanmadı (yukarıya bak)');
@@ -52,13 +55,13 @@ const html = fs.readFileSync('src/index.html', 'utf8')
   .replace('<!-- build:preload -->', () => [
     `<link rel="modulepreload" href="${app}" />`,
     ...[...preload].map((o) => `<link rel="modulepreload" href="./${o}" />`),
-    `<link rel="preload" as="fetch" crossorigin href="${url(models.__MINI3__)}" />`,
+    `<link rel="preload" as="fetch" crossorigin href="${url(models.__MINI3_LITE__)}" />`,
   ].join('\n'))
   .replace('<!-- build:app -->', () => `<script type="module" src="${app}"></script>`)
   .replace(/\.\/((?:images|fonts)\/[\w.-]+)(?=")/g, (_, f) => url(f));
 fs.writeFileSync('index.html', html.replace('<html lang="tr">', `<html lang="tr">\n<!-- Üretilmiştir: src/index.html dosyasını düzenle, sonra node tools/build.mjs — sürüm ${version} -->`));
 
-const assets = [...Object.keys(outs).map((o) => (o === 'dist/app.js' ? app : './' + o)), ...Object.values(models).map(url), ...new Set([...html.matchAll(/\.\/(?:images|fonts)\/[\w.-]+\?h=\w+/g)].map((m) => m[0]))];
+const assets = [url('fonts/fraunces-italic.woff2'), ...Object.keys(outs).map((o) => (o === 'dist/app.js' ? app : './' + o)), ...Object.values(models).map(url), ...new Set([...html.matchAll(/\.\/(?:images|fonts)\/[\w.-]+\?h=\w+/g)].map((m) => m[0]))];
 fs.writeFileSync('sw.js', fs.readFileSync('src/sw.js', 'utf8').replace('__VERSION__', version).replace('__ASSETS__', JSON.stringify(assets)));
 console.log('Sürüm', version);
 for (const [o, m] of Object.entries(outs)) console.log(String(Math.round(m.bytes / 1024)).padStart(5) + ' KB', o);

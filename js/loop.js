@@ -8,7 +8,7 @@
 // aşıyorsa verilir ve iki ölçüm üst üste kötü olmalıdır.
 // ==========================================================================
 
-import { gsap } from '../vendor/gsap.min.js';
+import { gsap } from './tween.js';
 import { GL } from './device.js';
 
 const STEPS = GL.fps <= 30

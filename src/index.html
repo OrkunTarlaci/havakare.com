@@ -28,8 +28,8 @@
 </script>
 <meta name="theme-color" content="#F2F2F0" />
 <!-- Yükleme sırası: sayfa + yazı tipleri → hero dronu → videolar (bkz. js/video.js) -->
-<link rel="preload" as="image" href="./images/hero-960.webp" media="(max-width: 767px)" fetchpriority="high" />
-<link rel="preload" as="image" href="./images/hero-1600.webp" media="(min-width: 768px)" fetchpriority="high" />
+<link rel="preload" as="image" type="image/avif" href="./images/hero-960.avif" media="(max-width: 767px)" fetchpriority="high" />
+<link rel="preload" as="image" type="image/avif" href="./images/hero-1600.avif" media="(min-width: 768px)" fetchpriority="high" />
 <link rel="preload" as="font" type="font/woff2" crossorigin href="./fonts/fraunces.woff2" />
 <link rel="preload" as="font" type="font/woff2" crossorigin href="./fonts/manrope.woff2" />
 <!-- build:css -->
@@ -98,7 +98,7 @@
         </div>
         <p class="hero-trust">İstanbul genelinde profesyonel çekim</p>
       </div>
-      <div class="hero-drone-stage" aria-hidden="true"><img loading="lazy" class="hero-drone-poster" src="./images/hero-drone-poster.webp" alt="" width="640" height="640" decoding="async" /></div>
+      <div class="hero-drone-stage" aria-hidden="true"><picture class="hero-still"><source media="(max-width: 767px)" srcset="./images/hero-still-tel.webp" width="451" height="172" /><img src="./images/hero-still-pc.webp" alt="" width="474" height="115" fetchpriority="high" /></picture></div>
     </div>
   </section>
 

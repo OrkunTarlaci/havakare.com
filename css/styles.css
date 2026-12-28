@@ -5,7 +5,7 @@
 
 /* Yazı tipleri sitede durur (fonts/): yalnızca kullanılan Türkçe/Latin harfler, 4 dosya. */
 @font-face { font-family: 'Fraunces'; font-weight: 400 500; font-display: swap; src: url(../fonts/fraunces.woff2) format('woff2'); }
-@font-face { font-family: 'Fraunces'; font-style: italic; font-weight: 400; font-display: swap; src: url(../fonts/fraunces-italic.woff2) format('woff2'); }
+/* Fraunces italik ilk ekranda yok: js/main.js dron geldikten sonra yükler */
 @font-face { font-family: 'Manrope'; font-weight: 400 700; font-display: swap; src: url(../fonts/manrope.woff2) format('woff2'); }
 @font-face { font-family: 'JetBrains Mono'; font-weight: 400 500; font-display: swap; src: url(../fonts/jetbrains.woff2) format('woff2'); }
 
@@ -338,7 +338,10 @@ body.menu-open { overflow: hidden; }
 }
 /* Posterler kliplerin ilk karesidir; video oynayınca üstünde belirir. */
 .hero-bg, .manifesto-bg, .cinematic-bg { background-size: cover; background-position: center; }
-.hero-bg { background-image: url(../images/hero-1600.webp); }
+.hero-bg {
+  background-image: url(../images/hero-1600.webp);
+  background-image: image-set(url(../images/hero-1600.avif) type("image/avif"), url(../images/hero-1600.webp) type("image/webp"));
+}
 .manifesto-bg.has-bg { background-image: url(../images/manifesto-1600.webp); }
 .cinematic-bg.has-bg { background-image: url(../images/cinematic-1600.webp); }
 .hero-bg-video {
@@ -1476,6 +1479,7 @@ body.menu-open { overflow: hidden; }
     bottom: auto;
     height: var(--hero-video-h);
     background-image: url(../images/hero-960.webp);
+    background-image: image-set(url(../images/hero-960.avif) type("image/avif"), url(../images/hero-960.webp) type("image/webp"));
     background-position: 50% 45%;
   }
   .manifesto-bg.has-bg { background-image: url(../images/manifesto-tall.webp); }
@@ -1555,25 +1559,24 @@ body.wa-picker-open { overflow: hidden; }
 .wa-star { color: #F5A300; font-size: 14px; line-height: 1; }
 .wa-item.is-recommended .wa-option { box-shadow: 0 0 0 2px #F5A300; }
 
-/* ---------- Yavaş internet: drone yer tutucusu (yalnızca masaüstü) ----------
-   3D model ~1.2 sn içinde gelmezse hafif bir drone görseli belirir; gerçek drone
-   hazır olunca yumuşakça kaybolur. Mobilde/tablette drone başka bir noktaya uçtuğu
-   için gösterilmez. */
-.hero-drone-poster {
+/* ---------- Dronun ilk karesi ----------
+   3D motor inene kadar dron, uçuşa başlayacağı noktada ve pozda durağan görünür (≈8 KB).
+   Yer ve boy, sahnenin ilk karesinden ölçülmüştür (tools/bake-still.mjs); 3D hazır olunca
+   aynı noktadan devralır. */
+.hero-still { position: absolute; inset: 0; container-type: size; pointer-events: none; }
+.hero-still img {
+  --k: min(100cqw, 100cqh);
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  opacity: 0;
-  transition: opacity 0.7s ease;
-  pointer-events: none;
-  display: none;
+  left: calc(50% + 0.523 * var(--k));
+  top: calc(50% - 0.347 * var(--k));
+  width: calc(0.4375 * var(--k));
+  height: auto;
+  transform: translate(-50%, -50%);
 }
-@media (min-width: 1024px) {
-  .hero-drone-poster { display: block; }
-  .hero-drone-poster.is-visible { opacity: 1; }
+@media (max-width: 767px) {
+  .hero-still img { left: 30.6%; top: 80vh; top: 80svh; width: 58.4%; }
 }
+@supports not (container-type: size) { .hero-still { display: none; } }
 
 /* ---------- Telefon: daha kısa, daha derli toplu akış ---------- */
 @media (max-width: 767px) {

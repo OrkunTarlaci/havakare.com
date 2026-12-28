@@ -42,7 +42,7 @@ const align = (b) => { const r = new Uint8Array((b.length + 3) & ~3); r.set(b); 
  * nodes: [{ name, translation?, rotation?, extras?, children?, mesh? }]
  * mesh: { material, position:Float32Array, normal, uv?, color?(0..1 tek kanal AO), index }
  */
-export async function writeGlb(file, { nodes, roots, materials, images = [], textures = [], samplers, animations, extra = {}, keepOrder = false }) {
+export async function writeGlb(file, { nodes, roots, materials, images = [], textures = [], samplers, animations, extra = {}, keepOrder = false, bits = 14 }) {
   await MeshoptDecoder.ready;
   const chunks = [];
   let off = 0, fallback = 0;
@@ -66,8 +66,9 @@ export async function writeGlb(file, { nodes, roots, materials, images = [], tex
     let m = 0;
     for (const v of mesh.position) m = Math.max(m, Math.abs(v));
     const attributes = {};
+    const step = 2 ** (16 - bits), half = 2 ** (bits - 1) - 1;
     const pos = new Int16Array(count * 4), mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
-    order.forEach((v, i) => { for (let k = 0; k < 3; k++) { const q = Math.round((mesh.position[v * 3 + k] / m) * 8191) * 4; pos[i * 4 + k] = q; mn[k] = Math.min(mn[k], q); mx[k] = Math.max(mx[k], q); } });
+    order.forEach((v, i) => { for (let k = 0; k < 3; k++) { const q = Math.round((mesh.position[v * 3 + k] / m) * half) * step; pos[i * 4 + k] = q; mn[k] = Math.min(mn[k], q); mx[k] = Math.max(mx[k], q); } });
     accessors.push({ bufferView: vview(new Uint8Array(pos.buffer), count, 8), componentType: 5122, normalized: true, count, type: 'VEC3', min: mn, max: mx });
     attributes.POSITION = accessors.length - 1;
     const nor = new Int8Array(count * 4);
@@ -99,7 +100,7 @@ export async function writeGlb(file, { nodes, roots, materials, images = [], tex
     fallback += (index.length * 2 + 3) & ~3;
     accessors.push({ bufferView: views.length - 1, componentType: 5123, count: index.length, type: 'SCALAR' });
     meshes.push({ primitives: [{ attributes, indices: accessors.length - 1, material: mesh.material }] });
-    return { ...n, mesh: meshes.length - 1, scale: (n.scale || [1, 1, 1]).map((s) => (s * m * 32767) / 32764) };
+    return { ...n, mesh: meshes.length - 1, scale: (n.scale || [1, 1, 1]).map((s) => (s * m * 32767) / (half * step)) };
   });
   const outImages = images.map((b) => { views.push({ buffer: 0, byteOffset: push(b.data), byteLength: b.data.length }); return { mimeType: b.mimeType, bufferView: views.length - 1 }; });
   const outAnims = (animations || []).map((a) => ({ name: a.name, channels: a.channels, samplers: a.samplers.map((s) => {

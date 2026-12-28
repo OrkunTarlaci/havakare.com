@@ -37,7 +37,10 @@ const once = (type, test = () => true) => new Promise((r) => {
   window.addEventListener(type, on);
 });
 
+// Yavaş hatta video ultra modeli bekler (hat bölünmesin). Telefonda normal hatta beklemez;
+// masaüstü bekler, çünkü video kalitesi o indirmede ölçülen hıza göre seçilir.
 const heroDroneReady = once('havakare:hero-ready');
+const heroModelDone = once('havakare:hero-hd');
 const heroVideoReady = once('havakare:video-ready', (e) => e.detail === 'hero');
 
 // AV1 aynı görüntüyü H.264'ün yarı boyutunda verir; yalnızca donanım çözüyorsa kullanılır
@@ -140,7 +143,7 @@ function setup(video) {
 
 export function initVideos() {
   const slow = netTier() !== 'high';
-  const droneOrTimeout = Promise.race([heroDroneReady, wait(slow ? 10000 : 5000)]);
+  const droneOrTimeout = Promise.race([slow || OS === 'desktop' ? heroModelDone : heroDroneReady, wait(slow ? 10000 : 5000)]);
 
   document.querySelectorAll('video[data-clip]').forEach((video) => {
     const { start, section } = setup(video);

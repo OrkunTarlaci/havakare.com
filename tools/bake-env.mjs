@@ -1,6 +1,7 @@
 // Stüdyo ışığını (tüm dronların yansıttığı ortam) önceden süzer ve js/envData.js'e yazar.
 // Tarayıcıda her açılışta yapılsa yavaş telefonda ~500 ms sürerdi.
 // Panelleri değiştirince:  node tools/bake-env.mjs    (Chrome gerekir; CHROME ile yolu verilebilir)
+import { envFile } from './lib/env-pack.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -61,5 +62,5 @@ const chrome = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application
 const dom = execFileSync(chrome, ['--headless=new', '--enable-gpu', '--virtual-time-budget=8000', `--user-data-dir=${path.join(dir, 'p')}`, '--dump-dom', 'file:///' + file.replace(/\\/g, '/')], { maxBuffer: 1e8 }).toString();
 const m = dom.match(/OUT:(\d+):(\d+):([^:]+):END/);
 if (!m) throw new Error('Ortam üretilemedi');
-fs.writeFileSync('js/envData.js', `// Üretilmiştir (tools/bake-env.mjs).\nexport const W = ${m[1]};\nexport const H = ${m[2]};\nexport const DATA = '${m[3]}';\n`);
+fs.writeFileSync('js/envData.js', envFile(+m[1], +m[2], Buffer.from(m[3], 'base64')));
 console.log(m[1], m[2], fs.statSync('js/envData.js').size, 'bayt');

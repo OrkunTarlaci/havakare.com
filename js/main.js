@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initNavbar();
   initMobileMenu();
   initViewfinder();
-  initDronePlaceholder();
+  initLateFont();
   initServiceWorker();
   initRevealAnimations();
   initWhatsAppPicker({
@@ -178,18 +178,20 @@ function initViewfinder() {
 }
 
 // ---------------------------------------------------------------------
-// Yavaş internet: 3D drone ~1,2 sn içinde gelmezse yer tutucu görsel belirir (CSS yalnızca
-// masaüstünde gösterir); gerçek drone hazır olunca kaybolur.
+// Dron uçmaya hazır olunca ilk ekranda görünmeyen italik yazı tipi istenir: yavaş hatta
+// dronla yarışmasın.
 // ---------------------------------------------------------------------
-function initDronePlaceholder() {
-  const poster = document.querySelector('.hero-drone-poster');
-  if (!poster) return;
-  const t = setTimeout(() => poster.classList.add('is-visible'), 1200);
-  window.addEventListener('havakare:hero-ready', () => {
-    clearTimeout(t);
-    poster.classList.remove('is-visible');
-    setTimeout(() => poster.remove(), 1000);
-  }, { once: true });
+function initLateFont() {
+  if (!('FontFace' in window)) return;
+  const load = once(() => new FontFace('Fraunces', `url(${__ITALIC__})`, { style: 'italic', weight: '400' })
+    .load().then((f) => document.fonts.add(f)).catch(() => {}));
+  window.addEventListener('havakare:hero-ready', load, { once: true });
+  setTimeout(load, 8000);
+}
+
+function once(fn) {
+  let done = false;
+  return () => { if (!done) { done = true; fn(); } };
 }
 
 // ---------------------------------------------------------------------

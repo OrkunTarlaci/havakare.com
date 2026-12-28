@@ -55,7 +55,7 @@
 // ==========================================================================
 
 import * as THREE from 'three';
-import { gsap } from '../vendor/gsap.min.js';
+import { gsap } from './tween.js';
 import { createRenderer, lightScene, warmUp } from './scene.js';
 import {
   loadDroneRig,
@@ -63,11 +63,15 @@ import {
   computeFrameBox,
   mountDebugPanel,
   MODEL_URL_MINI3,
+  LITE,
+  isModelCached,
+  isModelLoaded,
+  releaseModel,
   MODEL_URL_MAVIC3,
   MANUAL_ORIENTATION_OFFSET_Y,
   MANUAL_ORIENTATION_OFFSET_Y_MAVIC3,
 } from './droneModel.js';
-import { holdPropsAtRest } from './droneProps.js';
+import { holdPropsAtRest, copyPropAngles } from './droneProps.js';
 import { GL, isSlowNet } from './device.js';
 
 const CAMERA_FOV_DEG = 32;
@@ -335,7 +339,7 @@ function lerpAngle(current, target, alpha) {
  * yatış ve yaw 2.4 kat hızlı oturuyordu → "titrek / hızlı" görünüm.)
  */
 function frameAlpha(alpha) {
-  const f = (typeof gsap !== 'undefined' && gsap.ticker.deltaRatio) ? gsap.ticker.deltaRatio(60) : 1;
+  const f = gsap.ticker.deltaRatio(60);
   return 1 - Math.pow(1 - alpha, Math.min(f, 4));
 }
 
@@ -709,15 +713,17 @@ function createStageScene(container, orientationGroup, { dark = false, stageKey 
   // filtre o açılarda dokuyu bulanıklaştırır. Anizotropik filtre (8x) eğik yüzeylerde de
   // keskin tutar. Model dosyasına dokunulmaz; yalnızca GPU'nun dokuyu okuma biçimi değişir.
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1);
-  if (maxAniso > 1) {
+  const sharpen = (root) => {
+    if (maxAniso <= 1) return;
     const TEX_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap'];
-    orientationGroup.traverse((o) => {
+    root.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
         TEX_KEYS.forEach((k) => { if (m[k] && m[k].anisotropy < maxAniso) m[k].anisotropy = maxAniso; });
       });
     });
-  }
+  };
+  sharpen(orientationGroup);
 
   // Camera distance multiplier — always 1 (normal, tight framing) except
   // during the hero stage's intro flight, which temporarily raises it
@@ -910,31 +916,25 @@ function createStageScene(container, orientationGroup, { dark = false, stageKey 
   // pulled-back framing) always use the right depth, regardless of
   // whatever the camera's distanceMultiplier happens to be at the moment
   // they're called.
+  /** Uçan modeli yenisiyle değiştirir; duruş, konum ve pervane açısı aynen sürer. */
+  async function replaceModel(next, onSwap) {
+    sharpen(next);
+    next.visible = false;
+    spinRig.add(next);
+    await warmUp(renderer, scene, camera, next, render);
+    const old = orientationGroup;
+    copyPropAngles(old, next);
+    spinRig.remove(old);
+    next.visible = true;
+    orientationGroup = next;
+    onSwap();
+  }
+
   function getRestDistance() {
     return lastDistance;
   }
 
-  return { scene, flightRig, dodgeRig, spinRig, camera, container, canvas: renderer.domElement, ready, setDistanceMultiplier, getRestDistance, setQualityScale, render, destroy };
-}
-
-/**
- * Starts (and returns a handle to control) the slow yaw-only yoyo spin.
- * Purely time-based — never reads scroll position — so it keeps turning
- * whether the user is scrolling, idle, or reading text.
- */
-function startSpin(spinRig, startAngleDeg, durationSec) {
-  const startRad = THREE.MathUtils.degToRad(startAngleDeg);
-  spinRig.rotation.y = startRad;
-
-  const tween = gsap.to(spinRig.rotation, {
-    y: startRad + Math.PI,
-    duration: durationSec,
-    ease: 'sine.inOut',
-    repeat: -1,
-    yoyo: true,
-  });
-
-  return tween;
+  return { scene, flightRig, dodgeRig, spinRig, camera, container, canvas: renderer.domElement, ready, setDistanceMultiplier, getRestDistance, setQualityScale, replaceModel, render, destroy };
 }
 
 /**
@@ -1907,7 +1907,7 @@ const COMPANION_DELAY_SEC = 0.5; // ana uçuş başladıktan kaç sn sonra
 
 async function createBlackCompanion(stage, modelUrl, manualOrientationOffsetY) {
   const { scene, camera, container } = stage;
-  const rig = await loadDroneRig(modelUrl, manualOrientationOffsetY);
+  let rig = await loadDroneRig(modelUrl, manualOrientationOffsetY);
 
   const holder = new THREE.Group();
   const bankRig = new THREE.Group();
@@ -1931,10 +1931,21 @@ async function createBlackCompanion(stage, modelUrl, manualOrientationOffsetY) {
     mats.push(c);
     return c;
   };
-  rig.orientationGroup.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
-    o.material = Array.isArray(o.material) ? o.material.map(darken) : darken(o.material);
-  });
+  const paint = (root) => root.traverse((o) => { if (o.isMesh) o.material = darken(o.material); });
+  paint(rig.orientationGroup);
+
+  /** Ultra model gelince siyah dron da onu giyer. Belirme bittikten sonra çağrılır. */
+  async function upgrade(url) {
+    const next = await loadDroneRig(url, manualOrientationOffsetY);
+    while (!st.finalized) await new Promise((r) => setTimeout(r, 200));
+    mats.splice(0).forEach((m) => m.dispose());
+    paint(next.orientationGroup);
+    mats.forEach((m) => { m.opacity = m.userData.origOpacity; m.transparent = m.userData.origTransparent; });
+    copyPropAngles(rig.orientationGroup, next.orientationGroup);
+    yawRig.remove(rig.orientationGroup);
+    yawRig.add(next.orientationGroup);
+    rig = next;
+  }
 
   const st = { p: 0, g: 0, fade: 0, settle: 0, active: false, finalized: false };
   let path = null;
@@ -2105,7 +2116,7 @@ async function createBlackCompanion(stage, modelUrl, manualOrientationOffsetY) {
     mats.forEach((m) => m.dispose());
   }
 
-  return { update, start, destroy, animateProps: rig.animateProps };
+  return { update, start, destroy, upgrade, animateProps: () => rig.animateProps() };
 }
 
 async function createStage(
@@ -2119,19 +2130,35 @@ async function createStage(
     manualOrientationOffsetY = MANUAL_ORIENTATION_OFFSET_Y_MAVIC3,
     debugConstantName = 'MANUAL_ORIENTATION_OFFSET_Y_MAVIC3',
     stageKey = null,
-    spinMode = 'yoyo',
     flightIntro = false,
   }
 ) {
-  const rig = await loadDroneRig(modelUrl, manualOrientationOffsetY);
+  // İlk ziyarette önce hafif sürüm uçar; ultra sürüm inince havada yerine geçer.
+  const lite = !(__DEV__ && location.search.includes('hd')) && !isModelLoaded(modelUrl) && !(await isModelCached(modelUrl));
+  const firstUrl = lite ? LITE[modelUrl] : modelUrl;
+  let rig = await loadDroneRig(firstUrl, manualOrientationOffsetY);
   const stage = createStageScene(container, rig.orientationGroup, { dark, stageKey });
   await stage.ready; // shader'lar hazır olmadan ilk kare çizilmez (ilk karede takılma olmaz)
 
   // Telefonda hero sahnesine siyah yoldaş drone (bkz. createBlackCompanion). Hata olursa sessizce atlanır.
   let companion = null;
   if (flightIntro && isMobileViewport() && !prefersReducedMotion()) {
-    try { companion = await createBlackCompanion(stage, modelUrl, manualOrientationOffsetY); }
+    try { companion = await createBlackCompanion(stage, firstUrl, manualOrientationOffsetY); }
     catch (err) { console.error('Black companion drone failed:', err); }
+  }
+  const settled = () => { if (flightIntro) window.dispatchEvent(new Event('havakare:hero-hd')); };
+  async function upgradeModel(attempt = 0) {
+    try {
+      const next = await loadDroneRig(modelUrl, manualOrientationOffsetY);
+      await stage.replaceModel(next.orientationGroup, () => { rig = next; });
+      settled();
+      if (companion) await companion.upgrade(modelUrl);
+      if (flightIntro) releaseModel(firstUrl); // Mavic'in hafif sürümü iki bölümde ortak
+    } catch (err) {
+      console.warn('Ultra model gelmedi, hafif sürüm uçuyor:', err);
+      settled(); // sıradaki indirmeler beklemesin
+      if (attempt < 3) setTimeout(() => upgradeModel(attempt + 1), 4000 * (attempt + 1));
+    }
   }
   if (stageKey === 'manifesto') stage.spinRig.userData.pilotProfile = 'lively'; // hızlı/canlı pilot (yalnızca masaüstü)
   if (flightIntro && isMobileViewport()) stage.dodgeRig.scale.setScalar(MOBILE_WHITE_SCALE);
@@ -2196,7 +2223,11 @@ async function createStage(
 
   // Telefonda drone'un ilk karesi aniden belirmesin: canvas şeffaf başlar, uçuş başlarken
   // yumuşakça açılır. (Masaüstü etkilenmez. Uçuş hiç başlamazsa 6 sn'de kendiliğinden açılır.)
-  const fadeInCanvas = flightIntro && isMobileViewport() && !prefersReducedMotion() && stage.canvas;
+  // Durağan ilk kare ekrandaysa (yavaş hat) tuval aynı pozda doğrudan devralır.
+  const still = flightIntro ? container.querySelector('.hero-still') : null;
+  const stillImg = still && still.querySelector('img');
+  const stillShown = Boolean(stillImg && stillImg.complete && stillImg.naturalWidth && stillImg.offsetWidth);
+  const fadeInCanvas = flightIntro && !stillShown && isMobileViewport() && !prefersReducedMotion() && stage.canvas;
   if (fadeInCanvas) {
     stage.canvas.style.opacity = '0';
     setTimeout(() => { if (stage.canvas.style.opacity === '0') stage.canvas.style.opacity = '1'; }, 6000);
@@ -2205,11 +2236,15 @@ async function createStage(
   if (flightIntro) {
     primeHeroFlightStart(stage);
     stage.render(); // first frame at the start pose, off the animation path
+    if (still) still.remove();
+    if (__DEV__) window.__heroStill = () => { stage.render(); return stage.canvas.toDataURL(); }; // tools/bake-still.mjs
     window.dispatchEvent(new Event('havakare:hero-ready'));
+    if (lite) upgradeModel();
+    else settled();
     startIntro = () => {
       if (companion) companion.start();
       if (fadeInCanvas) {
-        gsap.to(stage.canvas, { opacity: 1, duration: 1.4, ease: 'power1.out', overwrite: true });
+        gsap.to(stage.canvas.style, { opacity: 1, duration: 1.4, ease: 'power1.out' });
       }
       // playHeroFlightIntro may already have started the idle continuous
       // spin itself a little before its timeline finishes — desktop via
@@ -2236,10 +2271,8 @@ async function createStage(
       applyVisibility();
     };
   } else {
-    tweenRef.current =
-      spinMode === 'continuous'
-        ? startContinuousSpin(stage.spinRig, startAngleDeg, durationSec)
-        : startSpin(stage.spinRig, startAngleDeg, durationSec);
+    tweenRef.current = startContinuousSpin(stage.spinRig, startAngleDeg, durationSec);
+    if (lite) upgradeModel();
   }
 
   if (debugLabel) mountDebugPanel(rig.orientationGroup, rig.autoYawCorrection, debugConstantName);
@@ -2316,7 +2349,7 @@ export async function initDroneStages() {
 
   // Bir konteyner ekrana yaklaşınca (≈ 1 ekran önce) bir kez çalıştırır.
   const heroSettled = Promise.race([
-    new Promise((r) => window.addEventListener('havakare:hero-ready', r, { once: true })),
+    new Promise((r) => window.addEventListener('havakare:hero-hd', r, { once: true })),
     new Promise((r) => setTimeout(r, 12000)),
   ]);
   async function whenNear(container, fn) {
@@ -2358,7 +2391,7 @@ export async function initDroneStages() {
     const slow = isSlowConnection();
     let done = false;
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1));
-    const go = () => { if (done) return; done = true; idle(() => preloadModel(MODEL_URL_MAVIC3), { timeout: 3000 }); };
+    const go = () => { if (done) return; done = true; idle(() => preloadModel(LITE[MODEL_URL_MAVIC3]).then(() => preloadModel(MODEL_URL_MAVIC3)), { timeout: 3000 }); };
     window.addEventListener('havakare:video-ready', (e) => {
       if (e.detail === 'hero') setTimeout(go, slow ? 3000 : 1000);
     });
@@ -2374,7 +2407,6 @@ export async function initDroneStages() {
       debugLabel: 'hero',
       debugConstantName: 'MANUAL_ORIENTATION_OFFSET_Y',
       stageKey: 'mini3Pro',
-      spinMode: 'continuous',
       flightIntro: true,
     }, 'Hero')
       .then((heroStage) => {
@@ -2398,8 +2430,7 @@ export async function initDroneStages() {
         debugLabel: 'manifesto',
         debugConstantName: 'MANUAL_ORIENTATION_OFFSET_Y_MAVIC3',
         stageKey: 'manifesto',
-        spinMode: 'continuous',
-      }, 'Manifesto')
+        }, 'Manifesto')
     );
   }
 
@@ -2414,8 +2445,7 @@ export async function initDroneStages() {
         debugLabel: 'cinematic',
         debugConstantName: 'MANUAL_ORIENTATION_OFFSET_Y_MAVIC3',
         stageKey: 'mavic3',
-        spinMode: 'continuous',
-      }, 'Cinematic')
+        }, 'Cinematic')
     );
   }
 
