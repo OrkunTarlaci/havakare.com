@@ -92,11 +92,13 @@ function softBox(w, h, d, r, seg = 3) {
   return g;
 }
 /** Kamburlu, burulmalı, geriye süpürülmüş kanat (+X yönüne uzanır). */
-function blade({ radius, chord, root, dir, twist = [0.5, 0.14], sweep = 0.45, thick = 0.05, shape = 0.75, N = 14, M = 8 }) {
+function blade({ radius, chord, root, dir, twist = [0.5, 0.14], sweep = 0.45, thick = 0.05, shape = 0.75, N = 14, M = 8, paddle = false }) {
   const pos = [], idx = [];
   for (let i = 0; i < N; i++) {
     const t = i / (N - 1), r = root + t * (radius - root);
-    const c = chord * Math.sin(Math.PI * (0.13 + 0.77 * t)) ** shape * Math.sqrt(Math.max(4e-4, 1 - t ** 9));
+    const c = paddle // uca doğru genişleyen, köşeli biten kanat
+      ? chord * (0.5 + 0.5 * Math.sin((Math.min(1, t / 0.66) * Math.PI) / 2)) * Math.sqrt(Math.max(1e-3, 1 - Math.max(0, (t - 0.66) / 0.34) ** 2.6))
+      : chord * Math.sin(Math.PI * (0.13 + 0.77 * t)) ** shape * Math.sqrt(Math.max(4e-4, 1 - t ** 9));
     const tw = -dir * (twist[0] + (twist[1] - twist[0]) * t), zc = dir * sweep * chord * t * t;
     for (let k = 0; k < M; k++) {
       const a = (k / M) * TAU, u = 0.5 * Math.cos(a), z = u * c, y = thick * c * Math.sin(a) + 0.06 * c * (1 - 4 * u * u);
@@ -152,6 +154,44 @@ function polygonize(f, [x0, y0, z0], [x1, y1, z1], h) {
   return g;
 }
 
+/** Kuadrik hata ölçütüyle (Garland-Heckbert) üçgen azaltır; köşeler yüzeye geri oturtulur. */
+function simplify(geo, f, target) {
+  const P = [...geo.attributes.position.array], T = [...geo.index.array], nv = P.length / 3, nt = T.length / 3;
+  const Q = Array.from({ length: nv }, () => new Float64Array(10)), tri = Array.from({ length: nv }, () => new Set()), alive = new Uint8Array(nt).fill(1), ver = new Int32Array(nv);
+  const pt = (i) => V(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+  const normal = (a, b, c) => b.clone().sub(a).cross(c.clone().sub(a));
+  for (let t = 0; t < nt; t++) {
+    const v = [T[t * 3], T[t * 3 + 1], T[t * 3 + 2]], a = pt(v[0]), n = normal(a, pt(v[1]), pt(v[2])), area = n.length() / 2; n.normalize();
+    const w = -n.dot(a), k = [n.x, n.y, n.z, w], q = []; for (let i = 0; i < 4; i++) for (let j = i; j < 4; j++) q.push(k[i] * k[j] * area);
+    v.forEach((x) => { tri[x].add(t); q.forEach((e, i) => { Q[x][i] += e; }); });
+  }
+  const err = (q, p) => { const [x, y, z] = [p.x, p.y, p.z]; return q[0] * x * x + 2 * q[1] * x * y + 2 * q[2] * x * z + 2 * q[3] * x + q[4] * y * y + 2 * q[5] * y * z + 2 * q[6] * y + q[7] * z * z + 2 * q[8] * z + q[9]; };
+  const heap = []; const less = (a, b) => heap[a][0] < heap[b][0], swap = (a, b) => { [heap[a], heap[b]] = [heap[b], heap[a]]; };
+  const push = (e) => { heap.push(e); let i = heap.length - 1; while (i && less(i, (i - 1) >> 1)) { swap(i, (i - 1) >> 1); i = (i - 1) >> 1; } };
+  const pop = () => { const top = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let m = i; for (const c of [2 * i + 1, 2 * i + 2]) if (c < heap.length && less(c, m)) m = c; if (m === i) break; swap(i, m); i = m; } } return top; };
+  const edge = (a, b) => { const q = Q[a].map((e, i) => e + Q[b][i]), A = pt(a), B = pt(b), M = A.clone().add(B).multiplyScalar(0.5), c = [M, A, B].map((p) => [err(q, p), p]).sort((x, y) => x[0] - y[0])[0]; push([c[0] + A.distanceToSquared(B) * 1e-7, a, b, ver[a], ver[b], c[1]]); };
+  const ring = (a) => { const s = new Set(); tri[a].forEach((t) => { for (let k = 0; k < 3; k++) if (T[t * 3 + k] !== a) s.add(T[t * 3 + k]); }); return s; };
+  for (let a = 0; a < nv; a++) ring(a).forEach((b) => { if (a < b) edge(a, b); });
+  let left = nt;
+  while (left > target && heap.length) {
+    const [, a, b, va, vb, p] = pop();
+    if (ver[a] !== va || ver[b] !== vb) continue;
+    const ra = ring(a), rb = ring(b); let shared = 0; ra.forEach((x) => { if (rb.has(x)) shared++; });
+    if (shared !== 2) continue;
+    let flip = false;
+    for (const [v, o] of [[a, b], [b, a]]) for (const t of tri[v]) { const c = [0, 1, 2].map((k) => T[t * 3 + k]); if (c.includes(o)) continue; const n0 = normal(...c.map(pt)), n1 = normal(...c.map((x) => (x === v ? p : pt(x)))); if (n0.dot(n1) < 0.3 * n0.length() * n1.length()) flip = true; }
+    if (flip) continue;
+    P[a * 3] = p.x; P[a * 3 + 1] = p.y; P[a * 3 + 2] = p.z; Q[b].forEach((e, i) => { Q[a][i] += e; });
+    for (const t of [...tri[b]]) { const c = [T[t * 3], T[t * 3 + 1], T[t * 3 + 2]]; if (c.includes(a)) { alive[t] = 0; left--; c.forEach((x) => tri[x].delete(t)); } else { for (let k = 0; k < 3; k++) if (c[k] === b) T[t * 3 + k] = a; tri[a].add(t); } }
+    tri[b].clear(); ver[b] = -1; ver[a]++;
+    ring(a).forEach((x) => edge(a, x));
+  }
+  const map = new Map(), pos = [], nor = [], idx = [], e = 0.003;
+  for (let t = 0; t < nt; t++) if (alive[t]) for (let k = 0; k < 3; k++) { const v = T[t * 3 + k]; if (!map.has(v)) { map.set(v, pos.length / 3); const q = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]; pos.push(...q); const g = [0, 1, 2].map((a) => { const u = [...q], w = [...q]; u[a] += e; w[a] -= e; return f(...u) - f(...w); }), l = Math.hypot(...g) || 1; nor.push(...g.map((x) => x / l)); } idx.push(map.get(v)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx);
+  return g;
+}
+
 // ---- ortam gölgesi: voksel ızgarada ışın yürütme ---------------------------------------
 function bakeAO(groups, scale) {
   const h = 0.011 * scale, solid = new Set(), key = (x, y, z) => `${Math.floor(x / h)},${Math.floor(y / h)},${Math.floor(z / h)}`;
@@ -187,16 +227,22 @@ function weld(g, uvBox) {
     index.push(j);
   }
   const tri = []; for (let i = 0; i < index.length; i += 3) if (index[i] !== index[i + 1] && index[i + 1] !== index[i + 2] && index[i] !== index[i + 2]) tri.push(index[i], index[i + 1], index[i + 2]);
+  // Voksel gölgesinin pütürünü komşu ortalamasıyla yumuşat
+  for (let pass = 0; g.smooth && pass < 5; pass++) {
+    const sum = [...col], n = col.map(() => 1);
+    for (let i = 0; i < tri.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const u = tri[i + a], v = tri[i + b]; sum[u] += col[v]; n[u]++; sum[v] += col[u]; n[v]++; }
+    sum.forEach((q, i) => { col[i] = q / n[i]; });
+  }
   return { position: pos, normal: nor, uv: uvBox ? uv : undefined, color: col, index: tri };
 }
 
-async function save(file, statics, props, mats) {
+async function save(file, statics, props, mats, decals = []) {
   const names = Object.keys(mats);
   const flat = (part) => [...part.byMat].map(([mat, list]) => ({ mat, position: Float32Array.from(list.flatMap((g) => [...g.attributes.position.array])), normal: Float32Array.from(list.flatMap((g) => [...g.attributes.normal.array])) }));
   const groups = flat(statics);
+  groups.forEach((g) => { g.smooth = mats[g.mat].smooth; });
   bakeAO(groups, 1);
-  const image = fs.readFileSync(new URL('./carbon.webp', import.meta.url));
-  const textured = names.some((n) => mats[n].map);
+  const image = names.map((n) => (mats[n].map ? './carbon.webp' : mats[n].image)).find(Boolean); // dron başına tek doku
   const nodes = groups.map((g) => ({ name: g.mat, mesh: { material: names.indexOf(g.mat), ...weld(g, mats[g.mat].map ? [-1, -1, 2] : null) } }));
   const roots = nodes.map((_, i) => i);
   let verts = nodes.reduce((a, n) => a + n.mesh.position.length / 3, 0);
@@ -205,10 +251,23 @@ async function save(file, statics, props, mats) {
     nodes.push({ name: 'PROP_' + name, translation: at, extras: { isPropPivot: true, propDir: dir }, children });
     roots.push(nodes.length - 1);
   });
+  // Baskılar: tek dokunun parçalarını taşıyan dörtgenler
+  if (decals.length) {
+    const g = { position: [], normal: [], uv: [], index: [] };
+    decals.forEach(({ center, right, up, w, uv: [u0, v0, u1, v1] }, k) => {
+      const h = (w * (v1 - v0)) / (u1 - u0) / 4, n = V(...right).cross(V(...up)).normalize(); // h: yarı yükseklik, doku 2:1
+      [[-1, -1, u0, v1], [1, -1, u1, v1], [1, 1, u1, v0], [-1, 1, u0, v0]].forEach(([a, b, u, v]) => {
+        g.position.push(...V(...center).addScaledVector(V(...right), (a * w) / 2).addScaledVector(V(...up).normalize(), b * h).toArray()); g.normal.push(...n.toArray()); g.uv.push(u, v);
+      });
+      g.index.push(...[0, 1, 2, 0, 2, 3].map((i) => i + k * 4));
+    });
+    nodes.push({ name: 'decal_optic', mesh: { material: names.indexOf('decal_optic'), ...g } });
+    roots.push(nodes.length - 1);
+  }
   const materials = names.map((name) => { const m = mats[name], c = new THREE.Color(m.color); return { name, pbrMetallicRoughness: { baseColorFactor: [c.r, c.g, c.b, m.alpha ?? 1], roughnessFactor: m.rough, metallicFactor: m.metal ?? 0,
-    ...(m.map ? { baseColorTexture: { index: 0, extensions: { KHR_texture_transform: { scale: [m.map, m.map] } } } } : {}) },
+    ...(m.map ? { baseColorTexture: { index: 0, extensions: { KHR_texture_transform: { scale: [m.map, m.map] } } } } : m.image ? { baseColorTexture: { index: 0 } } : {}) },
     ...(m.alpha ? { alphaMode: 'BLEND', doubleSided: true } : {}), ...(m.glow ? { emissiveFactor: m.glow } : {}) }; });
-  await writeGlb(file, { nodes, roots, materials, ...(textured ? { images: [{ mimeType: 'image/webp', data: image }], textures: [{ sampler: 0, source: 0 }], samplers: [{ wrapS: 10497, wrapT: 10497, minFilter: 9987, magFilter: 9729 }] } : {}) });
+  await writeGlb(file, { nodes, roots, materials, ...(image ? { images: [{ mimeType: 'image/webp', data: fs.readFileSync(new URL(image, import.meta.url)) }], textures: [{ sampler: 0, source: 0 }], samplers: [{ wrapS: 10497, wrapT: 10497, minFilter: 9987, magFilter: 9729 }] } : {}) });
   console.log(file, fs.statSync(file).size, 'bayt', verts, 'köşe', nodes.reduce((a, n) => a + (n.mesh ? n.mesh.index.length / 3 : 0), 0), 'üçgen');
 }
 
@@ -284,58 +343,107 @@ const CORNERS = [['FL', 1, 1, -1], ['FR', -1, 1, 1], ['RL', 1, -1, 1], ['RR', -1
 }
 
 // ============================== AVATA 360 ============================================
+// Ölçüler ürün görsellerinden: düz geniş gövde, ince halkalar, kamerayı iki yandan saran yanaklar.
 {
-  const s = new Part(), props = [], CX = 0.5, CZ = 0.3, R = 0.272;
+  const s = new Part(), props = [], CX = 0.475, CZ = 0.3, R = 0.268, TOP = 0.122;
   const shell = (X, y, Z) => {
     const x = Math.abs(X);
-    // gövde: arkaya alçalan uzun kutu
-    const top = 0.15 - 0.05 * Math.max(0, -Z / 0.42) ** 2;
-    let d = sdBox(x, y - (top - 0.075) / 2, Z + 0.02, 0.128 - 0.022 * Math.max(0, -Z / 0.42) ** 2, (top + 0.075) / 2, 0.41, 0.05);
-    // ön yanaklar (sensörlerin olduğu yer)
-    d = smin(d, sdBox(x - 0.14, y + 0.022, Z - 0.335, 0.075, 0.062, 0.055, 0.035), 0.06);
-    // kanal halkaları: dışa kıvrılan yuvarlak dudak + ince etek
+    // halkalar: üstü düz ince çember, alta doğru içe pahlanan etek
+    let d = 1e9;
     for (const c of [CZ, -CZ]) {
-      const r = Math.hypot(x - CX, Z - c);
-      const wall = sdSeg2(r, y, R + 0.02, -0.058, R + 0.022, 0.045, 0.02), lip = Math.hypot((r - R - 0.02) / 1.15, y - 0.05) - 0.023;
-      d = smin(d, smin(wall, lip, 0.03), c > 0 ? 0.075 : 0.065);
+      const r = Math.hypot(x - CX, Z - c) - (R + 0.024), q = Math.max(0, -y - 0.004) * 0.42;
+      const a = Math.abs(r + q * 0.5) - 0.022 + q * 0.12, b = Math.abs(y + 0.008) - 0.044, e = 0.017;
+      d = Math.min(d, Math.hypot(Math.max(a + e, 0), Math.max(b + e, 0)) + Math.min(Math.max(a, b) + e, 0) - e);
     }
-    // halkaların içi daima boş kalsın
-    for (const c of [CZ, -CZ]) d = smax(d, R - Math.hypot(x - CX, Z - c), 0.022);
-    // kamera kutusunun yuvası
-    d = smax(d, -sdBox(x, y + 0.02, Z - 0.42, 0.106, 0.155, 0.135, 0.045), 0.012);
+    // iki halkanın birleştiği yerden gövdeye uzanan köprü
+    d = smin(d, smax(sdSeg2(x, Z, 0.1, -0.02, CX - 0.03, 0, 0.022), Math.abs(y + 0.002) - 0.03, 0.016), 0.05);
+    // gövde: arka yüzü dik, kenarları yuvarlak uzun kutu
+    const w = 0.146 + 0.006 * Math.min(1, Math.max(0, (Z + 0.5) / 0.7));
+    d = smin(d, sdBox(x, y - (TOP - 0.088) / 2, Z + 0.055, w, (TOP + 0.088) / 2, 0.475, 0.036), 0.055);
+    // ön yanaklar: halkadan başlayıp kameranın iki yanında öne ve aşağı iner
+    const low = 0.105 + 0.02 * Math.min(1, Math.max(0, (Z - 0.2) / 0.25));
+    d = smin(d, sdBox(x - 0.186, y - (0.082 - low) / 2, Z - 0.335, 0.064, (0.082 + low) / 2, 0.15, 0.034), 0.075);
+    d = smin(d, smax(sdSeg2(x, Z, 0.2, 0.44, CX - 0.12, 0.53, 0.035), Math.abs(y + 0.018) - 0.038, 0.02), 0.05);
+    // halkaların içi daima boş
+    for (const c of [CZ, -CZ]) d = smax(d, R - 0.007 - Math.hypot(x - CX, Z - c), 0.014);
+    // kamera yuvası: önü açık, arkası yuvarlak kanal
+    const u = Math.max(x - 0.118 + 0.05, 0), v = Math.max(0.225 + 0.05 - Z, 0);
+    d = smax(d, -(Math.hypot(u, v) - 0.05), 0.014);
     return d;
   };
-  s.add(polygonize(shell, [-0.84, -0.13, -0.66], [0.84, 0.2, 0.66], 0.0175), 'shell');
-  // kamera kutusu: gövdeden öne ve aşağı taşar
-  const pod = (x, y, z) => { let d = sdBox(x, y + 0.028, z - 0.4, 0.097, 0.158, 0.105, 0.05); d = smax(d, -(Math.hypot(x, y + 0.045, z - 0.53) - 0.093), 0.02); d = smax(d, -sdBox(x, y - 0.062, z - 0.505, 0.04, 0.012, 0.02, 0.006), 0.004); return d; };
-  s.add(polygonize(pod, [-0.13, -0.22, 0.26], [0.13, 0.16, 0.54], 0.0135), 'pod');
-  const front = (g, m, z, y = -0.045, x = 0) => s.at(g, m, x, y, z, Math.PI / 2, 0, 0);
-  front(chamferCyl(0.082, 0.05, 0.006, 48), 'metal', 0.478); front(chamferCyl(0.075, 0.04, 0.004, 48), 'pod', 0.49);
-  front(new THREE.SphereGeometry(0.066, 40, 14, 0, TAU, 0, Math.PI / 2).scale(1, 0.5, 1), 'lens_glass', 0.507);
-  s.at(softBox(0.11, 0.006, 0.012, 0.002, 1), 'metal', 0, 0.108, 0.488); s.at(softBox(0.1, 0.005, 0.01, 0.002, 1), 'metal', 0, -0.165, 0.492);
-  for (const x of [1, -1]) { // ön görüş sensörleri ve havalandırma
-    s.at(softBox(0.062, 0.042, 0.02, 0.008, 2), 'pod', x * 0.158, 0.003, 0.386); s.at(chamferCyl(0.022, 0.02, 0.004, 28), 'pod', x * 0.158, -0.05, 0.387, Math.PI / 2, 0, 0); s.at(new THREE.SphereGeometry(0.0145, 18, 12), 'lens_glass', x * 0.158, -0.05, 0.392); s.at(cyl(0.0085, 0.0085, 0.012, 14), 'pod', x * 0.213, 0.012, 0.366, Math.PI / 2, 0, 0);
-    for (let i = 0; i < 4; i++) s.at(softBox(0.008, 0.034, 0.022, 0.003, 1), 'pod', x * (0.118 - i * 0.003), 0.055, -0.1 - i * 0.045);
+  s.add(simplify(polygonize(shell, [-0.82, -0.17, -0.65], [0.82, 0.16, 0.65], 0.0115), shell, 21000), 'shell');
+
+  // kamera kutusu: köşeli kapsül; üstü geriye eğimli, alt köşeleri pahlı
+  const pod = (X, y, z) => {
+    const x = Math.abs(X);
+    let d = sdBox(x, y + 0.01, z - 0.4, 0.1, 0.152, 0.16, 0.026);
+    d = smax(d, (y - 0.13) * 0.966 + (z - 0.3) * 0.259, 0.014); // hafif eğimli tepe
+    d = smax(d, (z - 0.548) * 0.951 + (y + 0.06) * 0.309, 0.014); // geriye yatık ön yüz
+    d = smax(d, (x - 0.1) * 0.8 - (y + 0.088) * 0.6, 0.012); // alt köşeler
+    d = smax(d, (x - 0.1) * 0.7 + (y - 0.06) * 0.71, 0.018); // üst omuzlar
+    d = smax(d, -sdBox(x, y - 0.056, z - 0.522, 0.045, 0.014, 0.022, 0.004), 0.004); // ön pencere
+    return d;
+  };
+  s.add(simplify(polygonize(pod, [-0.13, -0.2, 0.21], [0.13, 0.17, 0.59], 0.0085), pod, 4200), 'pod');
+  // eğimli yüzdeki ısı kanatçıkları ve yazı
+  const slope = -Math.atan2(0.259, 0.966), on = (t) => [0.13 - 0.259 * t, 0.3 + 0.966 * t]; // yüzey boyunca t (öne +)
+  for (const t of [-0.022, 0.006, 0.034]) { const [y, z] = on(t); s.at(softBox(0.07, 0.012, 0.013, 0.004, 1), 'rib', 0, y, z, -slope, 0, 0); for (const x of [1, -1]) { s.at(softBox(0.03, 0.012, 0.012, 0.004, 1), 'rib', x * 0.042, y - 0.004, z + 0.008, -slope, x * -0.75, 0); } }
+  for (const t of [0.072, 0.094, 0.116]) { const [y, z] = on(t); for (const x of [1, -1]) s.at(softBox(0.018, 0.008, 0.007, 0.003, 1), 'rib', x * 0.07, y - 0.008, z, -slope, 0, 0); }
+  // lens: tırtıklı halka, yeşil kaplamalı kubbe
+  const LY = -0.05, tilt = 0.314, front = (g, m, z) => { const k = z - 0.543; s.at(g, m, 0, LY + k * Math.sin(tilt), z + 0.002 - k * (1 - Math.cos(tilt)), Math.PI / 2 - tilt, 0, 0); };
+  front(chamferCyl(0.078, 0.02, 0.005, 48), 'pod', 0.543);
+  for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU; s.at(softBox(0.01, 0.004, 0.012, 0.0015, 1), 'pod', Math.cos(a) * 0.0785, LY + Math.sin(a) * 0.0785 * Math.cos(tilt), 0.545 - Math.sin(a) * 0.0785 * Math.sin(tilt), -tilt, 0, a + Math.PI / 2); }
+  front(chamferCyl(0.066, 0.012, 0.003, 48), 'metal', 0.55);
+  front(new THREE.SphereGeometry(0.062, 40, 14, 0, TAU, 0, Math.PI / 2).scale(1, 0.55, 1), 'lens_glass', 0.553);
+  front(new THREE.TorusGeometry(0.041, 0.0016, 6, 40).rotateX(Math.PI / 2), 'metal', 0.5785);
+
+  // Parçayı yanağın ön yüzüne, yüzeyin eğimine göre oturtur (geometrinin +Z'si dışa bakar)
+  const stick = (g, mat, x, y, lift) => {
+    let z = 0.62; while (shell(x, y, z) > 0 && z > 0.3) z -= 0.0005;
+    const e = 0.012, n = V(shell(x + e, y, z) - shell(x - e, y, z), shell(x, y + e, z) - shell(x, y - e, z), shell(x, y, z + e) - shell(x, y, z - e)).normalize();
+    s.add(g, mat, new THREE.Matrix4().compose(V(x, y, z).addScaledVector(n, lift), new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), n), V(1, 1, 1)));
+  };
+  for (const x of [1, -1]) {
+    // yanak yüzü: siyah pencere, nokta sensör, oval görüş lensi
+    stick(softBox(0.068, 0.048, 0.02, 0.0095, 3), 'seam', x * 0.182, 0.012, -0.0085); stick(softBox(0.057, 0.037, 0.02, 0.0095, 3), 'pod', x * 0.182, 0.012, -0.0068);
+    stick(cyl(0.0095, 0.0095, 0.01, 18).rotateX(Math.PI / 2), 'pod', x * 0.236, 0.008, -0.0035);
+    stick(chamferCyl(0.0235, 0.014, 0.004, 28).rotateX(Math.PI / 2).scale(1.2, 0.85, 1), 'pod', x * 0.192, -0.052, -0.0035);
+    stick(new THREE.SphereGeometry(0.0165, 20, 12).scale(1.2, 0.85, 0.4), 'lens_glass', x * 0.192, -0.052, 0.0025);
+    s.at(cyl(0.0065, 0.0065, 0.01, 12), 'pod', x * 0.176, 0.073, 0.2, 0.2, 0, x * -0.6);
+    // yan batarya mandalı
+    s.at(softBox(0.014, 0.07, 0.085, 0.006, 3), 'shell', x * 0.147, 0.012, -0.455); s.at(softBox(0.005, 0.05, 0.062, 0.002, 1), 'seam', x * 0.1535, 0.012, -0.455);
+    s.at(cyl(0.0085, 0.0085, 0.006, 14), 'pod', x * 0.147, 0.0, -0.385, 0, 0, Math.PI / 2);
   }
-  // üst: güç düğmesi ve dört doluluk ışığı
-  s.at(chamferCyl(0.017, 0.006, 0.002, 24), 'metal', 0, 0.1475, -0.1, -0.06, 0, 0); [-0.03, -0.01, 0.01, 0.03].forEach((x) => s.at(cyl(0.0035, 0.0035, 0.004, 8), 'led_top', x, 0.1405, -0.15, -0.08, 0, 0));
-  // kıç: batarya kapağı, kavrama yarıkları, durum ışıkları
-  s.at(softBox(0.15, 0.13, 0.03, 0.014, 2), 'pod', 0, 0.012, -0.425); [-0.03, 0, 0.03].forEach((y) => s.at(softBox(0.1, 0.008, 0.008, 0.002, 1), 'metal', 0, y + 0.02, -0.442));
-  [-0.03, -0.01, 0.01, 0.03].forEach((x) => s.at(softBox(0.01, 0.006, 0.006, 0.002, 1), 'led', x, -0.03, -0.441));
+  // arka yüz: güç düğmesi ve şarj ışıkları (3 dolu, 1 boş)
+  s.at(softBox(0.068, 0.047, 0.004, 0.0019, 1), 'seam', 0.058, 0.03, -0.529); s.at(softBox(0.063, 0.042, 0.006, 0.0025, 2), 'shell', 0.058, 0.03, -0.5295);
+  [-0.012, -0.033, -0.054, -0.075].forEach((x, i) => s.at(softBox(0.0095, 0.021, 0.004, 0.0018, 1), i < 3 ? 'led' : 'seam', x, 0.03, -0.5295));
+  s.at(softBox(0.022, 0.003, 0.005, 0.0012, 1), 'led_top', 0, TOP, 0.165);
+
   for (const [name, x, z, dir] of CORNERS) {
     const cx = x * CX, cz = z * CZ;
-    // alt kafes: üç kol ve motor yuvası
-    for (let i = 0; i < 3; i++) { const t = (i / 3) * TAU + (z > 0 ? 0.5 : -0.5) * x, ex = Math.cos(t), ez = Math.sin(t); s.at(softBox(R - 0.02, 0.022, 0.026, 0.007, 2), 'frame', cx + ex * (R + 0.03) * 0.5, -0.052, cz + ez * (R + 0.03) * 0.5, 0, -t, 0); }
-    s.at(chamferCyl(0.07, 0.03, 0.008, 36), 'frame', cx, -0.05, cz); s.at(chamferCyl(0.058, 0.045, 0.005, 36), 'pod', cx, -0.018, cz); s.at(chamferCyl(0.0592, 0.006, 0.002, 36), 'copper', cx, -0.026, cz);
-    s.at(softBox(0.03, 0.035, 0.05, 0.01, 2), 'pod', cx + x * (R + 0.006), -0.075, cz); // iniş ayağı
-    const p = new Part(), b = blade({ radius: 0.258, chord: 0.155, root: 0.035, dir, twist: [0.62, 0.24], sweep: 0.32, thick: 0.032, shape: 0.6, N: 12 });
-    for (let i = 0; i < 3; i++) p.at(b, 'prop', 0, 0, 0, 0, (i / 3) * TAU, 0);
-    p.at(chamferCyl(0.056, 0.036, 0.008, 36), 'pod', 0, 0.004, 0);
-    for (const q of [1, -1]) { p.at(cyl(0.013, 0.013, 0.004, 16), 'frame', q * 0.026, 0.0225, 0); p.at(new THREE.TorusGeometry(0.0145, 0.0028, 6, 20).rotateX(Math.PI / 2), 'copper', q * 0.026, 0.023, 0); }
-    props.push({ name, at: [cx, 0.026, cz], dir, part: p });
+    // alt kollar gövde renginde; motor yuvası kaideli
+    for (const t of [0.35, 2.45, 4.55].map((a) => (x > 0 ? a : Math.PI - a) * (z > 0 ? 1 : -1))) s.at(softBox(R - 0.03, 0.02, 0.034, 0.008, 2), 'shell', cx + Math.cos(t) * (R + 0.04) * 0.5, -0.036, cz + Math.sin(t) * (R + 0.04) * 0.5, 0, -t, 0);
+    s.at(chamferCyl(0.066, 0.034, 0.012, 32), 'shell', cx, -0.034, cz);
+    s.at(chamferCyl(0.05, 0.03, 0.004, 32), 'pod', cx, -0.004, cz);
+    s.at(softBox(0.05, 0.03, 0.03, 0.01, 2), 'shell', cx + x * (R - 0.01), -0.062, cz + z * 0.05); // iniş ayağı
+    // pervane: geniş, sivri uçlu dört kanat; yüksek göbek
+    const p = new Part(), b = blade({ radius: 0.257, chord: 0.138, root: 0.036, dir, twist: [0.78, 0.24], sweep: 0.5, thick: 0.026, paddle: true, N: 14 });
+    for (let i = 0; i < 4; i++) p.at(b, 'prop', 0, 0, 0, 0, (i / 4) * TAU, 0);
+    p.at(chamferCyl(0.051, 0.05, 0.005, 36), 'prop', 0, 0.006, 0); p.at(cyl(0.042, 0.042, 0.002, 30), 'pod', 0, 0.0315, 0);
+    p.at(softBox(0.074, 0.006, 0.024, 0.0025, 1), 'rib', 0, 0.034, 0);
+    for (const q of [1, -1]) p.at(chamferCyl(0.0095, 0.006, 0.002, 14), 'metal', q * 0.026, 0.037, 0);
+    if (dir === 1) for (const q of [0, Math.PI]) p.at(new THREE.TorusGeometry(0.0475, 0.0034, 6, 14, 1.7).rotateX(Math.PI / 2), 'orange', 0, 0.032, 0, 0, q + 0.7, 0);
+    props.push({ name, at: [cx, 0.024, cz], dir, part: p });
   }
+  // baskılar: gövdedeki logo (üst yarı) ve kamera kutusundaki yazı (alt yarı)
+  const [ty, tz] = on(0.082);
+  const decals = [
+    { center: [0, TOP + 0.0012, -0.27], right: [-1, 0, 0], up: [0, 0, 1], w: 0.135, uv: [0.17, 0, 0.83, 0.52] },
+    { center: [0, ty + 0.005, tz + 0.001], right: [1, 0, 0], up: [0, 0.259, -0.966], w: 0.1, uv: [0.0, 0.62, 1, 0.92] },
+  ];
   await save('models/avata.glb', s, props, {
-    led_top: { color: 0x0a2a14, rough: 0.4, glow: [0.1, 0.75, 0.3] }, shell: { color: 0x7b7c7a, rough: 0.52 }, pod: { color: 0x121214, rough: 0.32, metal: 0.1 }, frame: { color: 0x2a2b2c, rough: 0.6 }, metal: { color: 0x54575a, rough: 0.28, metal: 0.9 }, copper: { color: 0xd07a2a, rough: 0.35, metal: 0.85 },
-    prop: { color: 0x141517, rough: 0.42 }, lens_glass: { color: 0x0c3b30, rough: 0.04, metal: 0.9 }, led: { color: 0x300604, rough: 0.4, glow: [0.9, 0.1, 0.06] },
-  });
+    shell: { color: 0x4c4d4d, rough: 0.62, smooth: true }, seam: { color: 0x2b2c2c, rough: 0.6 }, pod: { color: 0x111112, rough: 0.36, metal: 0.05, smooth: true }, rib: { color: 0x0b0b0c, rough: 0.5 }, metal: { color: 0x3a3c3d, rough: 0.35, metal: 0.8 }, orange: { color: 0xd9761a, rough: 0.4, metal: 0.4 },
+    prop: { color: 0x141416, rough: 0.46 }, lens_glass: { color: 0x0d2f22, rough: 0.04, metal: 0.85 }, led: { color: 0x0a3a16, rough: 0.4, glow: [0.08, 0.62, 0.2] }, led_top: { color: 0x1c4a2c, rough: 0.5 },
+    decal_optic: { color: 0xffffff, rough: 0.6, alpha: 1, image: './avata-decal.webp' },
+  }, decals);
 }

@@ -30,6 +30,8 @@ const result = await esbuild.build({
   define: Object.fromEntries(Object.entries(models).map(([k, f]) => [k, JSON.stringify(url(f))])),
 });
 
+if (result.warnings.length) throw new Error('Derleme uyarısı var: yayınlanmadı (yukarıya bak)');
+
 // app.js'in dinamik istediği dron paketi ve statik bağımlılıkları → sayfa başında önden yüklenir
 const outs = result.metafile.outputs;
 const entry = Object.keys(outs).find((o) => outs[o].entryPoint === 'js/drones.js');
