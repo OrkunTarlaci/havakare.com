@@ -38,9 +38,10 @@ const NET_OVERRIDE = typeof location !== 'undefined' ? new URLSearchParams(locat
 let measuredMbps = 0;
 
 export function reportThroughput(bytes, ms) {
-  if (!bytes || ms < 250 || bytes < 100e3) return; // önbellekten geldi / ölçülemeyecek kadar küçük
+  if (!(bytes > 100e3) || !(ms > 0)) return; // önbellekten geldi (transferSize 0) ya da çok küçük
   const mbps = (bytes * 8) / (ms / 1000) / 1e6;
   measuredMbps = measuredMbps ? Math.min(measuredMbps, mbps) : mbps;
+  try { localStorage.setItem('hk-mbps', measuredMbps.toFixed(1)); } catch (_) { /* gizli sekme */ }
   if (typeof window !== 'undefined' && window.__havakareDevice) window.__havakareDevice.measuredMbps = +measuredMbps.toFixed(2);
 }
 
@@ -48,7 +49,10 @@ export function reportThroughput(bytes, ms) {
 export function isWideNet() {
   if (netTier() !== 'high') return false;
   if (measuredMbps) return measuredMbps >= 4;
-  return ((nav.connection || {}).downlink || 0) >= 8; // model önbellekten geldi; tarayıcının tahmini en çok 10 olur
+  // Model önbellekten geldi: önceki ziyarette ölçülen hız, o da yoksa tarayıcının tahmini (en çok 10).
+  let known = 0;
+  try { known = parseFloat(localStorage.getItem('hk-mbps')) || 0; } catch (_) { /* gizli sekme */ }
+  return (known || (nav.connection || {}).downlink || 0) >= 4;
 }
 
 export function netTier() {

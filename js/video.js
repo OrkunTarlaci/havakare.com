@@ -16,10 +16,13 @@ const BASE = 'https://res.cloudinary.com/tyrtartu/video/upload/';
 // Orijinal çekimin (2560×1440) üst ve alt kenarında ince siyah çizgi var; kırpılır.
 const TRIM = 'c_crop,g_center,h_1430,w_2542';
 const CLIPS = {
-  // master: orijinalden üretilmiş, netleştirilmiş 2560 px sürüm (AV1 10 bit) — geniş hatlı masaüstü
-  hero: { id: 'v1793225596/1029_2', master: __HERO_MASTER__, trim: TRIM, start: 0, ratio: 16 / 9, seconds: { slow: 12, phone: 24, desktop: 0 } },
+  // masters: orijinalden üretilmiş, netleştirilmiş sürümler (video/). wide = 2560 px, geniş hatlı
+  // masaüstü; tall = telefon için dikey 720×1440 (küçük olduğu için normal hatta da kullanılır).
+  hero: { id: 'v1793225596/1029_2', masters: { wide: { av1: __HERO_WIDE__ } }, trim: TRIM, start: 0, ratio: 16 / 9, seconds: { slow: 12, phone: 24, desktop: 0 } },
   manifesto: {
     id: 'v1793226222/Dji_Fpv_Drone_-_Cinematic_Footage_-_Car_Chasing_-_Brask_Productions_818p',
+    masters: { wide: { av1: __ROAD_WIDE__ }, tall: { av1: __ROAD_TALL__, h264: __ROAD_TALL_H264__ } },
+    fps: 'native', // çekim 24 kare/sn; 30'a çevrilirse takılır
     start: 8, ratio: 1920 / 818, seconds: { slow: 12, phone: 24, desktop: 24 }, tall: { slow: 360, phone: 408 },
   },
   cinematic: { id: 'v1793225596/1029_2', trim: TRIM, start: 30, ratio: 16 / 9, seconds: { slow: 15, phone: 15, desktop: 15 }, tall: { slow: 360, phone: 540 } },
@@ -63,7 +66,7 @@ function pickWidth(video, clip, tier, rich) {
 
 function clipUrl(clip, codec, width, seconds, tall, quality) {
   const cut = [clip.start && `so_${clip.start}`, seconds && `du_${seconds}`, clip.trim].filter(Boolean).join(',');
-  return `${BASE}${cut ? cut + '/' : ''}f_mp4,vc_${codec},ac_none,fps_30,q_auto:${quality},${tall ? `c_fill,ar_1:2,w_${width}` : `w_${width},c_limit`}/${clip.id}.mp4`;
+  return `${BASE}${cut ? cut + '/' : ''}f_mp4,vc_${codec},ac_none,${clip.fps === 'native' ? '' : 'fps_30,'}q_auto:${quality},${tall ? `c_fill,ar_1:2,w_${width}` : `w_${width},c_limit`}/${clip.id}.mp4`;
 }
 
 function setup(video) {
@@ -100,11 +103,12 @@ function setup(video) {
     let width = tall ? clip.tall[tier === 'low' ? 'slow' : 'phone'] : pickWidth(video, clip, tier, rich);
     const codec = await pickCodec(tall ? 960 : width);
     const seconds = clip.seconds[tier === 'low' ? 'slow' : OS === 'desktop' ? 'desktop' : 'phone'];
-    let master = rich && OS === 'desktop' && codec === 'av1' ? clip.master : null;
-    if (master) width = 2560;
+    const { wide, tall: portrait } = clip.masters || {};
+    let masters = tall ? tier === 'high' && portrait : isWideNet() && OS === 'desktop' && wide;
+    if (!tall && masters && masters[codec]) width = 2560;
     const load = (c) => {
       if (c === 'h264') width = Math.min(width, 1920); // H.264'te 2560 px iki kat büyük dosya demek
-      video.src = (c === 'av1' && master) || clipUrl(clip, c, width, seconds, tall, rich ? 'best' : 'good');
+      video.src = (masters && masters[c]) || clipUrl(clip, c, width, seconds, tall, rich ? 'best' : 'good');
       play();
     };
     video.addEventListener('error', () => load('h264'), { once: true });
@@ -112,10 +116,10 @@ function setup(video) {
     // Gerçekten takılırsa (3 kez) bir kademe küçük dosyaya geç, kaldığı yerden sürdür.
     let stalls = 0;
     video.addEventListener('waiting', () => {
-      if (!visible || document.hidden || video.currentTime < 0.5 || ++stalls !== 3 || tall || width === WIDTHS[0]) return;
+      if (!visible || document.hidden || video.currentTime < 0.5 || ++stalls !== 3 || (tall ? !masters : width === WIDTHS[0])) return;
       const at = video.currentTime;
-      width = WIDTHS[WIDTHS.indexOf(width) - 1];
-      master = null;
+      if (!tall) width = WIDTHS[WIDTHS.indexOf(width) - 1];
+      masters = null;
       load(codec);
       video.addEventListener('loadedmetadata', () => { video.currentTime = at; }, { once: true });
     });
