@@ -92,6 +92,8 @@ function createPad() {
   return { group, shadow };
 }
 
+const railQuery = window.matchMedia('(max-width: 767px)');
+
 export async function initFleetStage() {
   const medias = [...document.querySelectorAll('.fleet-media[data-fleet-model]')];
   if (!medias.length) return null;
@@ -183,7 +185,9 @@ export async function initFleetStage() {
     // Parmakla / fareyle yatay sürükleme dronu çevirir; dikey kaydırma sayfada kalır
     // (touch-action: pan-y, bkz. styles.css).
     const { canvas } = view;
+    canvas.addEventListener('click', () => { if (railQuery.matches) view.spin = 7; }); // telefonda dokununca bir tur döner
     canvas.addEventListener('pointerdown', (e) => {
+      if (railQuery.matches) return; // yatay hareket kartları kaydırır
       view.dragging = true;
       view.lastX = e.clientX;
       view.spin = 0;
@@ -207,7 +211,7 @@ export async function initFleetStage() {
       view.visible = entry.isIntersecting;
       view.lastT = 0;
     });
-  }, { rootMargin: '80px 0px 80px 0px' });
+  }, { rootMargin: '80px 0px 80px 0px', threshold: 0.01 });
   medias.forEach((m) => io.observe(m));
 
   const resizeObserver = new ResizeObserver(fit);

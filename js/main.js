@@ -7,6 +7,8 @@
 import { buildWhatsAppUrl } from './utils.js';
 import { initWhatsAppPicker } from './whatsappPicker.js';
 import { initVideos } from './video.js';
+import { initPlanner } from './planner.js';
+import { initActionBar, initFleetRail } from './mobile.js';
 import './smoothScroll.js';
 import './faq.js';
 
@@ -33,10 +35,18 @@ document.addEventListener('DOMContentLoaded', () => {
   initLateFont();
   initServiceWorker();
   initRevealAnimations();
+  initActionBar();
+  initFleetRail();
+  initPlanner({
+    contacts: [
+      { to: "Mertcan'a", hello: 'Mertcan Bey', phone: WHATSAPP_PHONE },
+      { to: "Emre'ye", hello: 'Emre Bey', phone: WHATSAPP2_PHONE },
+    ],
+  });
   initWhatsAppPicker({
     contacts: [
-      { name: 'Mertcan Armağan', url: WHATSAPP_URL, recommended: true },
-      { name: 'Emre Armağan', url: WHATSAPP2_URL },
+      { name: 'Mertcan Armağan', url: WHATSAPP_URL, tel: PHONE_TEL, recommended: true },
+      { name: 'Emre Armağan', url: WHATSAPP2_URL, tel: PHONE2_TEL },
     ],
   });
 });
@@ -95,11 +105,13 @@ function initMobileMenu() {
   function closeMenu() {
     menu.classList.remove('is-open');
     btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-label', 'Menüyü aç');
     document.body.classList.remove('menu-open');
   }
   function openMenu() {
     menu.classList.add('is-open');
     btn.setAttribute('aria-expanded', 'true');
+    btn.setAttribute('aria-label', 'Menüyü kapat');
     document.body.classList.add('menu-open');
   }
 

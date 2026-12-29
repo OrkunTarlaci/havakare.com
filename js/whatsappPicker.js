@@ -11,7 +11,14 @@ export function initWhatsAppPicker({ contacts }) {
 
   let lastFocus = null;
 
-  function open() {
+  function open(call) {
+    modal.classList.toggle('is-call', call);
+    modal.querySelector('#wa-title').textContent = call ? 'Kimi aramak istersiniz?' : 'Kiminle iletişime geçmek istersiniz?';
+    modal.querySelector('.wa-sub').textContent = call ? 'Seçtiğiniz kişinin numarası aranır.' : 'Seçtiğiniz kişiye WhatsApp üzerinden mesaj gönderebilirsiniz.';
+    modal.querySelectorAll('.wa-option').forEach((a, i) => {
+      a.href = call ? contacts[i].tel : contacts[i].url;
+      a.target = call ? '_self' : '_blank';
+    });
     lastFocus = document.activeElement;
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
@@ -28,7 +35,7 @@ export function initWhatsAppPicker({ contacts }) {
 
   // Tüm WhatsApp tetikleyicilerini yakala (tek delegated listener)
   document.addEventListener('click', (e) => {
-    const trigger = e.target.closest('[data-whatsapp-link], [data-faq-whatsapp-link]');
+    const trigger = e.target.closest('[data-whatsapp-link], [data-faq-whatsapp-link], [data-call-link]');
     if (trigger) {
       e.preventDefault();
       // mobil menü açıksa kapat
@@ -39,7 +46,7 @@ export function initWhatsAppPicker({ contacts }) {
         const hb = document.getElementById('hamburger');
         if (hb) hb.setAttribute('aria-expanded', 'false');
       }
-      open();
+      open(trigger.hasAttribute('data-call-link'));
       return;
     }
     if (e.target.closest('[data-wa-close]')) close();
@@ -49,6 +56,7 @@ export function initWhatsAppPicker({ contacts }) {
     if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
   });
 
+  document.querySelectorAll('[data-call-link]').forEach((a) => a.setAttribute('role', 'button'));
   // Tetikleyici linkleri için href'i seçim penceresine yönlendirme (JS kapalıysa boş '#' kalmasın)
   document.querySelectorAll('[data-whatsapp-link], [data-faq-whatsapp-link]').forEach((a) => {
     a.setAttribute('href', '#whatsapp');

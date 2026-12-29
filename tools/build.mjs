@@ -50,13 +50,23 @@ const app = url('dist/app.js');
 let css = fs.readFileSync('css/styles.css', 'utf8').replace(/url\((['"]?)\.\.\/((?:images|fonts)\/[^'")]+)\1\)/g, (_, q, f) => `url(${url(f)})`);
 css = (await esbuild.transform(css, { loader: 'css', minify: true, target })).code.trim();
 
-const html = fs.readFileSync('src/index.html', 'utf8')
+// Arama motorları için işletme ve soru-cevap bilgisi; sorular sayfadaki metinden okunur.
+const page = fs.readFileSync('src/index.html', 'utf8');
+const qa = [...page.matchAll(/faq-question-text">([^<]+)<[\s\S]*?<p>([^<]+)<\/p>/g)];
+if (qa.length < 5) throw new Error('SSS okunamadı');
+const schema = () => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': [
+  { '@type': 'ProfessionalService', name: 'HAVAKARE Drone Çekimleri', url: 'https://havakare.com/', logo: 'https://havakare.com/favicon/favicon-512.png', image: 'https://havakare.com/images/paylasim.jpg', telephone: ['+905343768829', '+905415231189'], address: { '@type': 'PostalAddress', addressLocality: 'İstanbul', addressCountry: 'TR' }, areaServed: 'İstanbul', sameAs: ['https://www.instagram.com/havakaredrone', 'https://www.youtube.com/@HavaKareDrone'] },
+  { '@type': 'FAQPage', mainEntity: qa.map(([, q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+] })}</script>`;
+
+const html = page
   .replace('<!-- build:css -->', () => `<style>${css}</style>`)
   .replace('<!-- build:preload -->', () => [
     `<link rel="modulepreload" href="${app}" />`,
     ...[...preload].map((o) => `<link rel="modulepreload" href="./${o}" />`),
     `<link rel="preload" as="fetch" crossorigin href="${url(models.__MINI3_LITE__)}" />`,
   ].join('\n'))
+  .replace('<!-- build:schema -->', schema)
   .replace('<!-- build:app -->', () => `<script type="module" src="${app}"></script>`)
   .replace(/\.\/((?:images|fonts)\/[\w.-]+)(?=")/g, (_, f) => url(f));
 fs.writeFileSync('index.html', html.replace('<html lang="tr">', `<html lang="tr">\n<!-- Üretilmiştir: src/index.html dosyasını düzenle, sonra node tools/build.mjs — sürüm ${version} -->`));
