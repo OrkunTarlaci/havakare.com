@@ -21,7 +21,7 @@ if (!esbuild) throw new Error('esbuild bulunamadı: npm install');
 
 const hash = (f) => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex').slice(0, 8);
 const url = (f) => `./${f}?h=${hash(f)}`;
-const videos = { __HERO_WIDE__: 'video/hero-2560.mp4', __ROAD_WIDE__: 'video/road-2560.mp4', __KULE_WIDE__: 'video/kule-2560.mp4', __KULE_MID__: 'video/kule-1920.mp4', __KULE_MID_H264__: 'video/kule-1920-h264.mp4', __KULE_TALL__: 'video/kule-tall.mp4', __KULE_TALL_H264__: 'video/kule-tall-h264.mp4', __ROAD_MID__: 'video/road-1920.mp4', __ROAD_MID_H264__: 'video/road-1920-h264.mp4', __ROAD_TALL__: 'video/road-tall.mp4', __ROAD_TALL_H264__: 'video/road-tall-h264.mp4' };
+const videos = { __HERO_WIDE__: 'video/hero-2560.mp4', __HERO_MID__: 'video/hero-1920.mp4', __HERO_MID_H264__: 'video/hero-1920-h264.mp4', __HERO_PHONE__: 'video/hero-1280.mp4', __HERO_PHONE_H264__: 'video/hero-1280-h264.mp4', __ROAD_WIDE__: 'video/road-2560.mp4', __KULE_WIDE__: 'video/kule-2560.mp4', __KULE_MID__: 'video/kule-1920.mp4', __KULE_MID_H264__: 'video/kule-1920-h264.mp4', __KULE_TALL__: 'video/kule-tall.mp4', __KULE_TALL_H264__: 'video/kule-tall-h264.mp4', __ROAD_MID__: 'video/road-1920.mp4', __ROAD_MID_H264__: 'video/road-1920-h264.mp4', __ROAD_TALL__: 'video/road-tall.mp4', __ROAD_TALL_H264__: 'video/road-tall-h264.mp4' };
 const models = { __MINI3__: 'models/mini.glb', __MINI3_LITE__: 'models/mini-lite.glb', __MAVIC3__: 'models/mavic.glb', __MAVIC3_LITE__: 'models/mavic-lite.glb', __FPV__: 'models/fpv.glb', __AVATA__: 'models/avata.glb' };
 
 fs.rmSync('dist', { recursive: true, force: true });

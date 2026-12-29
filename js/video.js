@@ -20,7 +20,7 @@ const CLIPS = {
   //   wide  2560 px, geniş hatlı masaüstü     mid  1920 px, diğer masaüstü
   //   phone 1280 px, telefonda yatay çerçeve  tall 720×1440, telefonda dikey bölüm
   // Yavaş hatta ve takılınca Cloudinary'nin küçük dosyalarına düşülür.
-  hero: { id: 'v1793225596/1029_2', masters: { wide: { av1: __HERO_WIDE__ } }, trim: TRIM, start: 0, ratio: 16 / 9, seconds: { slow: 12, phone: 24, desktop: 0 } },
+  hero: { id: 'v1793225596/1029_2', masters: { wide: { av1: __HERO_WIDE__ }, mid: { av1: __HERO_MID__, h264: __HERO_MID_H264__ }, phone: { av1: __HERO_PHONE__, h264: __HERO_PHONE_H264__ } }, trim: TRIM, start: 0, ratio: 16 / 9, seconds: { slow: 12, phone: 24, desktop: 0 } },
   manifesto: {
     id: 'v1793226222/Dji_Fpv_Drone_-_Cinematic_Footage_-_Car_Chasing_-_Brask_Productions_818p',
     masters: { wide: { av1: __ROAD_WIDE__ }, mid: { av1: __ROAD_MID__, h264: __ROAD_MID_H264__ }, tall: { av1: __ROAD_TALL__, h264: __ROAD_TALL_H264__ } },
