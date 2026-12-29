@@ -42,7 +42,7 @@ const align = (b) => { const r = new Uint8Array((b.length + 3) & ~3); r.set(b); 
  * nodes: [{ name, translation?, rotation?, extras?, children?, mesh? }]
  * mesh: { material, position:Float32Array, normal, uv?, color?(0..1 tek kanal AO), index }
  */
-export async function writeGlb(file, { nodes, roots, materials, images = [], textures = [], samplers, animations, extra = {}, keepOrder = false, bits = 14 }) {
+export async function writeGlb(file, { nodes, roots, materials, images = [], textures = [], samplers, animations, extra = {}, keepOrder = false, bits = 14, coarse = false }) {
   await MeshoptDecoder.ready;
   const chunks = [];
   let off = 0, fallback = 0;
@@ -72,18 +72,18 @@ export async function writeGlb(file, { nodes, roots, materials, images = [], tex
     accessors.push({ bufferView: vview(new Uint8Array(pos.buffer), count, 8), componentType: 5122, normalized: true, count, type: 'VEC3', min: mn, max: mx });
     attributes.POSITION = accessors.length - 1;
     const nor = new Int8Array(count * 4);
-    order.forEach((v, i) => { for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, mesh.normal[v * 3 + k])) * 127); });
+    order.forEach((v, i) => { for (let k = 0; k < 3; k++) nor[i * 4 + k] = Math.round(Math.max(-1, Math.min(1, mesh.normal[v * 3 + k])) * (coarse ? 15 : 127)) * (coarse ? 8 : 1); });
     accessors.push({ bufferView: vview(new Uint8Array(nor.buffer), count, 4), componentType: 5120, normalized: true, count, type: 'VEC3' });
     attributes.NORMAL = accessors.length - 1;
     if (mesh.uv) {
       const uv = new Uint16Array(count * 2);
-      order.forEach((v, i) => { for (let k = 0; k < 2; k++) uv[i * 2 + k] = Math.round(Math.max(0, Math.min(1, mesh.uv[v * 2 + k])) * 65535); });
+      order.forEach((v, i) => { for (let k = 0; k < 2; k++) uv[i * 2 + k] = Math.round(Math.max(0, Math.min(1, mesh.uv[v * 2 + k])) * (coarse ? 2047 : 65535)) * (coarse ? 32 : 1); });
       accessors.push({ bufferView: vview(new Uint8Array(uv.buffer), count, 4), componentType: 5123, normalized: true, count, type: 'VEC2' });
       attributes.TEXCOORD_0 = accessors.length - 1;
     }
     if (mesh.color) {
       const c = new Uint8Array(count * 4);
-      order.forEach((v, i) => { const q = Math.round(mesh.color[v] * 255); c.set([q, q, q, mesh.alpha ? Math.round(mesh.alpha[v] * 255) : 255], i * 4); });
+      order.forEach((v, i) => { const q = coarse ? Math.round(mesh.color[v] * 31) * 8 : Math.round(mesh.color[v] * 255); c.set([q, q, q, mesh.alpha ? Math.round(mesh.alpha[v] * 255) : 255], i * 4); });
       accessors.push({ bufferView: vview(c, count, 4), componentType: 5121, normalized: true, count, type: 'VEC4' });
       attributes.COLOR_0 = accessors.length - 1;
     }

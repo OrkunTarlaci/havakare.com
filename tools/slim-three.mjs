@@ -103,7 +103,25 @@ function trimClasses(js) {
   return js;
 }
 
-export const slimThree = {
+/** Çıktıda tanımından başka hiçbir yerde adı geçmeyen sınıf yöntemleri (metin içinde geçen de "kullanılıyor" sayılır). */
+const METHOD = /(?<=[};{])(?:static )?([a-zA-Z_]\w{3,})\([^()]*\)\{/g;
+export function deadMethods(outputs) {
+  const code = outputs.join('\n'), defs = new Map(), words = new Map();
+  for (const m of code.matchAll(METHOD)) defs.set(m[1], (defs.get(m[1]) || 0) + 1);
+  for (const [w] of code.matchAll(/[A-Za-z_$][\w$]*/g)) if (defs.has(w)) words.set(w, (words.get(w) || 0) + 1);
+  return [...defs].filter(([n, c]) => n !== 'constructor' && words.get(n) === c).map(([n]) => n);
+}
+function dropMethods(js, names) {
+  const out = []; let from = 0;
+  for (const m of js.matchAll(METHOD)) {
+    if (m.index < from || !names.has(m[1])) continue;
+    out.push(js.slice(from, m.index));
+    from = skip(js, m.index + m[0].length - 1, '}') + 1;
+  }
+  return out.join('') + js.slice(from);
+}
+
+export const slimThree = (dead) => ({
   name: 'slim-three',
   setup(build) {
     build.onLoad({ filter: /three\.module\.min\.js$/ }, (args) => {
@@ -117,8 +135,10 @@ export const slimThree = {
         before += src.length; after += out.length;
       }
       js = trimClasses(js);
+      js = dropMethods(js, dead);
+      js = js.replace(/"THREE\.[^"\\]*"/g, '"THREE"'); // uyarı metinleri
       console.log(`three.js gölgelendiricileri ${Math.round(before / 1024)} → ${Math.round(after / 1024)} KB`);
       return { contents: js, loader: 'js' };
     });
   },
-};
+});

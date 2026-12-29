@@ -11,11 +11,11 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { MeshoptDecoder } from '../vendor/three/addons/libs/meshopt_decoder.module.js';
 import { writeGlb } from './lib/glb-write.mjs';
 
-const [, , which, input, tex] = process.argv;
+const [, , which, input, tex, only] = process.argv; // only: 'lite' → yalnızca hafif sürüm
 const CFG = {
   mini: { ref: '1adc06eec0dad588f9274b0f1e2271fa4d12b8a9', hubs: { FL: [-0.1216, 0.0237, 0.0387, -1], FR: [0.1206, 0.0237, 0.0387, 1], RL: [-0.0871, 0.0509, -0.1222, 1], RR: [0.0861, 0.0509, -0.1222, -1] },
-    out: [{ file: 'models/mini.glb', tris: 30000, tex: 'hd', minPix: 6 }, { file: 'models/mini-lite.glb', tris: 8000, tex: 'lite', minPix: 90, bits: 11 }] },
-  mavic: { ref: 'd5ad32ff50037d2281d95da237e146d66e7bff86', hubs: null, out: [{ file: 'models/mavic.glb', tris: 28000, tex: 'hd', minPix: 6 }, { file: 'models/mavic-lite.glb', tris: 8000, tex: 'lite', minPix: 90, bits: 11 }] },
+    out: [{ file: 'models/mini.glb', tris: 30000, tex: 'hd', minPix: 6 }, { file: 'models/mini-lite.glb', tris: 5800, tex: 'lite', minPix: 110, bits: 11, coarse: true }] },
+  mavic: { ref: 'd5ad32ff50037d2281d95da237e146d66e7bff86', hubs: null, out: [{ file: 'models/mavic.glb', tris: 28000, tex: 'hd', minPix: 6 }, { file: 'models/mavic-lite.glb', tris: 15000, tex: 'lite', minPix: 20, bits: 12, coarse: true }] },
 }[which];
 
 await MeshoptDecoder.ready;
@@ -136,7 +136,7 @@ function reduce(target, minPix) {
 
 const hub = (o) => (CFG.hubs ? [0, 1, 2].map((k) => (CFG.hubs[names[o - 1]][k] - rc.getComponent(k)) * S) : [0, 1, 2].map((k) => (hubsFound[names[o - 1]][k] - rc.getComponent(k)) * S));
 const DIR = { FL: -1, FR: 1, RL: 1, RR: -1 };
-for (const o of CFG.out) {
+for (const o of CFG.out.filter((x) => !only || x.tex === only)) {
   console.log(o.file); const r = reduce(o.tris, o.minPix), groups = new Map();
   for (let t = 0; t < r.n; t++) if (r.alive[t]) { const k = r.O[t] + '|' + r.M[t]; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
   const textured = (m) => !!src.json.materials[m].pbrMetallicRoughness?.baseColorTexture, nodes = [{ name: 'Body', children: [] }, ...names.map((n, i) => ({ name: 'Prop_' + n, translation: hub(i + 1), extras: { isPropPivot: true, propDir: DIR[n], propBlades: 2 }, children: [] }))];
@@ -148,6 +148,6 @@ for (const o of CFG.out) {
   const materials = src.json.materials.map((m) => { const p = m.pbrMetallicRoughness || {}, r = { name: m.name, pbrMetallicRoughness: Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v !== 'object' || Array.isArray(v))) }; if (m.alphaMode) r.alphaMode = m.alphaMode; if (p.baseColorTexture) { r.pbrMetallicRoughness.baseColorTexture = { index: 0 }; r.pbrMetallicRoughness.metallicRoughnessTexture = { index: 1 }; if (o.tex !== 'lite') r.normalTexture = { index: 2 }; r.occlusionTexture = { index: 1 }; } return r; });
   if (which === 'mavic') materials[1] = { name: 'glass', pbrMetallicRoughness: { baseColorFactor: [0.02, 0.02, 0.025, 1], roughnessFactor: 0.12, metallicFactor: 0 } };
   const images = [img('base'), img('orm')]; if (o.tex !== 'lite') images.push(img('normal'));
-  await writeGlb(o.file, { nodes, roots: [0, 1, 2, 3, 4], materials, images, textures: images.map((_, i) => ({ source: i, sampler: 0 })), samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }], bits: o.bits, extra: { extras: { box: [...rs.clone().multiplyScalar(-S / 2).toArray(), ...rs.clone().multiplyScalar(S / 2).toArray()] } } });
+  await writeGlb(o.file, { nodes, roots: [0, 1, 2, 3, 4], materials, images, textures: images.map((_, i) => ({ source: i, sampler: 0 })), samplers: [{ magFilter: 9729, minFilter: 9987, wrapS: 10497, wrapT: 10497 }], bits: o.bits, coarse: o.coarse, extra: { extras: { box: [...rs.clone().multiplyScalar(-S / 2).toArray(), ...rs.clone().multiplyScalar(S / 2).toArray()] } } });
   console.log('  ', fs.statSync(o.file).size, 'bayt');
 }

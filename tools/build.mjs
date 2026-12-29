@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
-import { slimThree } from './slim-three.mjs';
+import { slimThree, deadMethods } from './slim-three.mjs';
 
 const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
@@ -26,13 +26,24 @@ const models = { __MINI3__: 'models/mini.glb', __MINI3_LITE__: 'models/mini-lite
 
 fs.rmSync('dist', { recursive: true, force: true });
 const target = ['es2020', 'safari14', 'chrome87', 'firefox78'];
-const result = await esbuild.build({
+const options = (dead, write) => ({
+  write,
   entryPoints: { app: 'js/main.js' }, bundle: true, splitting: true, format: 'esm', minify: !process.env.HK_DEV, target, outdir: 'dist', legalComments: 'none',
   chunkNames: '[name]-[hash]', metafile: true, logLevel: 'warning', supported: { destructuring: true }, // esbuild Safari 14 için hatalı uyarı veriyor
-  plugins: [slimThree],
+  plugins: [slimThree(dead)],
   alias: { three: './vendor/three/three.module.min.js', 'three/addons': './vendor/three/addons' },
   define: { __DEV__: String(Boolean(process.env.HK_DEV)), ...Object.fromEntries(Object.entries({ ...models, ...videos, __ITALIC__: 'fonts/fraunces-italic.woff2' }).map(([k, f]) => [k, JSON.stringify(url(f))])) },
 });
+// Hiç çağrılmayan yöntemler deneme derlemesinde bulunur; birini atmak diğerini boşa çıkarabildiği için yinelenir.
+// toJSON zinciri (sahneyi dosyaya yazma) yalnızca kendi içinde çağrılır.
+const dead = new Set(['toJSON', 'raycast']);
+for (let n = -1; n !== dead.size;) {
+  n = dead.size;
+  const trial = await esbuild.build(options(dead, false));
+  deadMethods(trial.outputFiles.map((f) => f.text)).forEach((m) => dead.add(m));
+}
+console.log('atılan yöntem:', dead.size);
+const result = await esbuild.build(options(dead, true));
 
 if (result.warnings.length) throw new Error('Derleme uyarısı var: yayınlanmadı (yukarıya bak)');
 
