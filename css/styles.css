@@ -1503,7 +1503,7 @@ body.menu-open { overflow: hidden; }
 #wa-picker { position: fixed; inset: 0; z-index: 10000; display: none; align-items: center; justify-content: center; padding: 20px; }
 #wa-picker.is-open { display: flex; }
 body.wa-picker-open { overflow: hidden; }
-.wa-backdrop { position: absolute; inset: 0; background: rgba(17, 17, 16, 0.5); }
+.wa-backdrop { position: absolute; inset: 0; touch-action: none; background: rgba(17, 17, 16, 0.5); }
 .wa-dialog {
   position: relative; width: 100%; max-width: 400px;
   background: #fff; color: var(--text-primary);
@@ -1709,7 +1709,8 @@ a, button { -webkit-tap-highlight-color: transparent; touch-action: manipulation
     transition: transform 0.35s var(--ease-premium), visibility 0s linear 0.35s;
   }
   #action-bar.is-on { transform: none; visibility: visible; transition-delay: 0s; }
-  #action-bar a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; font-size: 14.5px; font-weight: 600; }
+  #action-bar button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  #action-bar :is(a, button) { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; font-size: 14.5px; font-weight: 600; }
   #action-bar svg { width: 20px; height: 20px; flex: none; }
   #action-bar [data-whatsapp-link] svg { color: var(--whatsapp-dark); }
   #action-bar .bar-main { background: var(--text-primary); color: var(--aeron-white); border-radius: 999px; }

@@ -24,13 +24,13 @@ export function initWhatsAppPicker({ contacts }) {
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('wa-picker-open');
     const first = modal.querySelector('.wa-option');
-    if (first) first.focus();
+    if (first) first.focus({ preventScroll: true });
   }
   function close() {
     modal.classList.remove('is-open');
     modal.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('wa-picker-open');
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
+    if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
 
   // Tüm WhatsApp tetikleyicilerini yakala (tek delegated listener)
@@ -56,7 +56,6 @@ export function initWhatsAppPicker({ contacts }) {
     if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
   });
 
-  document.querySelectorAll('[data-call-link]').forEach((a) => a.setAttribute('role', 'button'));
   // Tetikleyici linkleri için href'i seçim penceresine yönlendirme (JS kapalıysa boş '#' kalmasın)
   document.querySelectorAll('[data-whatsapp-link], [data-faq-whatsapp-link]').forEach((a) => {
     a.setAttribute('href', '#whatsapp');
