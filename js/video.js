@@ -27,7 +27,7 @@ const CLIPS = {
     fps: 'native', // çekim 24 kare/sn; 30'a çevrilirse takılır
     start: 8, ratio: 1920 / 818, seconds: { slow: 12, phone: 24, desktop: 24 }, tall: { slow: 360, phone: 408 },
   },
-  cinematic: { id: 'v1793225596/1029_2', trim: TRIM, start: 30, ratio: 16 / 9, seconds: { slow: 15, phone: 15, desktop: 15 }, tall: { slow: 360, phone: 540 } },
+  cinematic: { id: 'v1793225596/1029_2', masters: { wide: { av1: __KULE_WIDE__ }, mid: { av1: __KULE_MID__, h264: __KULE_MID_H264__ }, tall: { av1: __KULE_TALL__, h264: __KULE_TALL_H264__ } }, trim: TRIM, start: 30, ratio: 16 / 9, seconds: { slow: 15, phone: 15, desktop: 15 }, tall: { slow: 360, phone: 540 } },
 };
 // tall: telefonda bölüm dikey, çekim yatay. Yatay dosya ~5 kat büyütülüp bulanıklaşırdı; bunun
 // yerine 1:2 kırpılmış sürüm istenir (genişlik px) — görünen kısım kaynağın tam çözünürlüğünde.
