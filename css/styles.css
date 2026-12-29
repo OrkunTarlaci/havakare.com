@@ -763,10 +763,10 @@ body.menu-open { overflow: hidden; }
   background:
     linear-gradient(to bottom, var(--aeron-charcoal) 0, rgba(32, 32, 30, 0) 14%, rgba(32, 32, 30, 0) 86%, var(--aeron-charcoal) 100%),
     linear-gradient(90deg,
-      rgba(32, 32, 30, 0.58) 0%,
-      rgba(32, 32, 30, 0.62) 40%,
-      rgba(32, 32, 30, 0.86) 54%,
-      rgba(32, 32, 30, 0.93) 100%);
+      rgba(22, 24, 26, 0.08) 0%,
+      rgba(22, 24, 26, 0.16) 34%,
+      rgba(22, 24, 26, 0.56) 52%,
+      rgba(22, 24, 26, 0.72) 100%);
 }
 /* Vizör: kameranın ekranındaki üçte bir çizgileri, kayıt göstergesi ve pozlama bilgisi. */
 .viewfinder {
@@ -842,11 +842,11 @@ body.menu-open { overflow: hidden; }
   /* Telefonda yazı üstte ve altta, dron ortada: perde yazıların arkasında, ortada görüntü açık. */
   .cinematic-bg-overlay {
     background: linear-gradient(to bottom,
-      rgba(32, 32, 30, 0.95) 0%,
-      rgba(32, 32, 30, 0.86) 46%,
-      rgba(32, 32, 30, 0.5) 58%,
-      rgba(32, 32, 30, 0.5) 76%,
-      rgba(32, 32, 30, 0.92) 86%,
+      rgba(22, 24, 26, 0.74) 0%,
+      rgba(22, 24, 26, 0.62) 44%,
+      rgba(22, 24, 26, 0.08) 58%,
+      rgba(22, 24, 26, 0.08) 76%,
+      rgba(22, 24, 26, 0.7) 87%,
       var(--aeron-charcoal) 100%);
   }
   .vf-exposure { display: none; }
@@ -885,7 +885,8 @@ body.menu-open { overflow: hidden; }
   margin-top: 24px;
   font-size: 16.5px;
   line-height: 1.7;
-  color: var(--text-on-dark-secondary);
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 14px rgba(8, 12, 16, 0.45);
 }
 .cinematic-emphasis {
   margin-top: 32px;

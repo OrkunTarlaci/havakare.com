@@ -46,13 +46,13 @@ export function reportThroughput(bytes, ms) {
 }
 
 /** Hat geniş mi? (model indirilirken ölçülen hız) — hero videosu en yüksek kalitede istenir. */
-export function isWideNet() {
+export function isWideNet(min = 4) {
   if (netTier() !== 'high') return false;
-  if (measuredMbps) return measuredMbps >= 4;
+  if (measuredMbps) return measuredMbps >= min;
   // Model önbellekten geldi: önceki ziyarette ölçülen hız, o da yoksa tarayıcının tahmini (en çok 10).
   let known = 0;
   try { known = parseFloat(localStorage.getItem('hk-mbps')) || 0; } catch (_) { /* gizli sekme */ }
-  return (known || (nav.connection || {}).downlink || 0) >= 4;
+  return (known || (nav.connection || {}).downlink || 0) >= min;
 }
 
 export function netTier() {
