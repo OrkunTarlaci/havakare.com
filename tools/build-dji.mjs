@@ -135,15 +135,34 @@ function reduce(target, minPix) {
 }
 
 const hub = (o) => (CFG.hubs ? [0, 1, 2].map((k) => (CFG.hubs[names[o - 1]][k] - rc.getComponent(k)) * S) : [0, 1, 2].map((k) => (hubsFound[names[o - 1]][k] - rc.getComponent(k)) * S));
+// ---- motor ekseni: motorlar eğik durur; dik eksende dönen pervane yalpalar. İki kanatlı pervane
+// kendi ekseninde 180° dönünce kendisiyle çakışır: çakışmayı en iyi yapan eksen yinelemeyle bulunur ----
+const axes = [1, 2, 3, 4].map((o) => {
+  const ids = new Set(); for (let t = 0; t < nt; t++) if (own[t] === o) for (let k = 0; k < 3; k++) ids.add(wV[T[t * 3 + k]]);
+  const h = hub(o), P = [...ids].map((v) => [0, 1, 2].map((k) => vPos[v * 3 + k] - h[k])), far = Math.max(...P.map((p) => Math.hypot(...p)));
+  const eig = (M, sign) => { const sh = Math.hypot(...M.flat()); let v = [0.1, 1, 0.1]; for (let i = 0; i < 4000; i++) { const w = [0, 1, 2].map((r) => sh * v[r] + sign * (M[r][0] * v[0] + M[r][1] * v[1] + M[r][2] * v[2])), l = Math.hypot(...w); v = w.map((x) => x / l); } return v[1] < 0 ? v.map((x) => -x) : v; };
+  const cov = (A, B) => [0, 1, 2].map((r) => [0, 1, 2].map((c) => A.reduce((q, a, i) => q + a[r] * B[i][c] + a[c] * B[i][r], 0) / 2 / A.length));
+  const mean = (A) => [0, 1, 2].map((k) => A.reduce((q, a) => q + a[k], 0) / A.length), minus = (A, m) => A.map((a) => a.map((x, k) => x - m[k]));
+  const blade = P.filter((p) => Math.hypot(...p) > far * 0.3), m0 = mean(blade), B0 = minus(blade, m0);
+  let n = eig(cov(B0, B0), -1), c = m0, err = 0; const pick = P.filter((_, i) => i % Math.ceil(P.length / 900) === 0);
+  for (let it = 0; it < 40; it++) {
+    const pairs = pick.map((p) => { const d = p.map((x, k) => x - c[k]), a = 2 * (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]), q = d.map((x, k) => c[k] + a * n[k] - x); let bd = 9, bp; for (const r of P) { const e = (r[0] - q[0]) ** 2 + (r[1] - q[1]) ** 2 + (r[2] - q[2]) ** 2; if (e < bd) { bd = e; bp = r; } } return [bd, p, bp]; }).sort((x, y) => x[0] - y[0]).slice(0, Math.floor(pick.length * 0.85));
+    err = Math.sqrt(pairs.reduce((q, x) => q + x[0], 0) / pairs.length); const A = pairs.map((x) => x[1]), Q = pairs.map((x) => x[2]), ma = mean(A), mq = mean(Q);
+    n = eig(cov(minus(A, ma), minus(Q, mq)), 1); c = ma.map((x, k) => (x + mq[k]) / 2);
+  }
+  const along = -(c[0] * n[0] + c[1] * n[1] + c[2] * n[2]), at = c.map((x, k) => h[k] + x + along * n[k]); // eksenin eski merkeze en yakın noktası
+  console.log('eksen', names[o - 1], 'eğim', (Math.acos(n[1]) * 57.2958).toFixed(2) + '°', 'merkez kayması', Math.hypot(...at.map((x, k) => x - h[k])).toFixed(4), 'çakışma hatası', err.toFixed(5));
+  return { at, q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...n)) };
+});
 const DIR = { FL: -1, FR: 1, RL: 1, RR: -1 };
 for (const o of CFG.out.filter((x) => !only || x.tex === only)) {
   console.log(o.file); const r = reduce(o.tris, o.minPix), groups = new Map();
   for (let t = 0; t < r.n; t++) if (r.alive[t]) { const k = r.O[t] + '|' + r.M[t]; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
-  const textured = (m) => !!src.json.materials[m].pbrMetallicRoughness?.baseColorTexture, nodes = [{ name: 'Body', children: [] }, ...names.map((n, i) => ({ name: 'Prop_' + n, translation: hub(i + 1), extras: { isPropPivot: true, propDir: DIR[n], propBlades: 2 }, children: [] }))];
-  for (const [k, ts] of [...groups].sort()) { const [w, m] = k.split('|').map(Number), h = w ? hub(w) : [0, 0, 0], map = new Map(), mesh = { material: m, position: [], normal: [], uv: textured(m) ? [] : undefined, color: [], index: [] };
-    for (const t of ts) for (let c = 0; c < 3; c++) { const x = r.F[t * 3 + c]; if (!map.has(x)) { map.set(x, map.size); for (let a = 0; a < 3; a++) { mesh.position.push(vPos[wV[x] * 3 + a] - h[a]); mesh.normal.push(wN[x * 3 + a]); } if (mesh.uv) mesh.uv.push(wU[x * 2], wU[x * 2 + 1]); mesh.color.push(ao[x]); } mesh.index.push(map.get(x)); }
+  const textured = (m) => !!src.json.materials[m].pbrMetallicRoughness?.baseColorTexture, nodes = [{ name: 'Body', children: [] }, ...names.map((n, i) => ({ name: 'Axis_' + n, translation: axes[i].at, rotation: axes[i].q.toArray(), children: [5 + i] })), ...names.map((n) => ({ name: 'Prop_' + n, extras: { isPropPivot: true, propDir: DIR[n], propBlades: 2 }, children: [] }))];
+  for (const [k, ts] of [...groups].sort()) { const [w, m] = k.split('|').map(Number), ax = w ? axes[w - 1] : { at: [0, 0, 0], q: new THREE.Quaternion() }, iq = ax.q.clone().invert(), tmp = new THREE.Vector3(), map = new Map(), mesh = { material: m, position: [], normal: [], uv: textured(m) ? [] : undefined, color: [], index: [] };
+    for (const t of ts) for (let c = 0; c < 3; c++) { const x = r.F[t * 3 + c]; if (!map.has(x)) { map.set(x, map.size); mesh.position.push(...tmp.set(...[0, 1, 2].map((a) => vPos[wV[x] * 3 + a] - ax.at[a])).applyQuaternion(iq).toArray()); mesh.normal.push(...tmp.set(wN[x * 3], wN[x * 3 + 1], wN[x * 3 + 2]).applyQuaternion(iq).toArray()); if (mesh.uv) mesh.uv.push(wU[x * 2], wU[x * 2 + 1]); mesh.color.push(ao[x]); } mesh.index.push(map.get(x)); }
     if (mesh.uv?.some((x) => x < -1e-3 || x > 1.001)) { let lo = 9, hi = -9; mesh.uv.forEach((x) => { lo = Math.min(lo, x); hi = Math.max(hi, x); }); console.log('  UV aralığı', lo, hi); }
-    nodes[w].children.push(nodes.length); nodes.push({ name: (w ? 'prop_' : 'body_') + src.json.materials[m].name, mesh }); }
+    nodes[w && 4 + w].children.push(nodes.length); nodes.push({ name: (w ? 'prop_' : 'body_') + src.json.materials[m].name, mesh }); }
   const img = (f) => ({ mimeType: 'image/webp', data: fs.readFileSync(`${tex}/${which}-${o.tex}-${f}.webp`) });
   const materials = src.json.materials.map((m) => { const p = m.pbrMetallicRoughness || {}, r = { name: m.name, pbrMetallicRoughness: Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v !== 'object' || Array.isArray(v))) }; if (m.alphaMode) r.alphaMode = m.alphaMode; if (p.baseColorTexture) { r.pbrMetallicRoughness.baseColorTexture = { index: 0 }; r.pbrMetallicRoughness.metallicRoughnessTexture = { index: 1 }; if (o.tex !== 'lite') r.normalTexture = { index: 2 }; r.occlusionTexture = { index: 1 }; } return r; });
   if (which === 'mavic') materials[1] = { name: 'glass', pbrMetallicRoughness: { baseColorFactor: [0.02, 0.02, 0.025, 1], roughnessFactor: 0.12, metallicFactor: 0 } };

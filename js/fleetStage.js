@@ -171,6 +171,8 @@ export async function initFleetStage() {
       try {
         const rig = await LOADERS[view.media.dataset.fleetModel]();
         view.tilt.add(rig.orientationGroup);
+        // Mavic'in kolları en uzunu: dönen pervane diski kart kenarında kesilmesin.
+        if (view.media.dataset.fleetModel.startsWith('mavic')) view.tilt.scale.setScalar(0.9);
         view.animateProps = rig.animateProps;
         await breathe();
         await warmUp(renderer, scene, camera, view.holder);
