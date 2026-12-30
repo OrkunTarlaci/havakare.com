@@ -659,7 +659,7 @@ body.menu-open { overflow: hidden; }
   font-size: 10.5px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #CC3B29;
+  color: var(--accent);
 }
 .fleet-card h3 {
   font-family: var(--font-display);
@@ -929,7 +929,7 @@ body.menu-open { overflow: hidden; }
   border-top: 1px solid var(--aeron-silver);
 }
 .value-row:last-child { border-bottom: 1px solid var(--aeron-silver); }
-.value-row h3 {
+.value-row h4 {
   font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.1em;
@@ -1039,7 +1039,7 @@ body.menu-open { overflow: hidden; }
   max-width: 320px;
   line-height: 1.6;
 }
-.footer-col h3 {
+.footer-col h5 {
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.12em;
@@ -1724,7 +1724,7 @@ a, button { -webkit-tap-highlight-color: transparent; touch-action: manipulation
   .hamburger span:nth-child(3) { top: 26px; }
   .hamburger[aria-expanded="true"] span:nth-child(1), .hamburger[aria-expanded="true"] span:nth-child(3) { top: 21px; }
   .footer-col a, .footer-col p { margin-bottom: 0; padding-block: 11px; }
-  .footer-col h3 { margin-bottom: 8px; }
+  .footer-col h5 { margin-bottom: 8px; }
   .social-links, .footer-social { gap: 0; }
   .social-links a, .footer-social a { width: 44px; height: 44px; padding: 10px; }
   .social-links { margin-right: -10px; }

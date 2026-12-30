@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const root = path.resolve(import.meta.dirname, '..');
 process.chdir(root);
 let esbuild;
-for (const p of ['esbuild', process.env.ESBUILD]) {
+for (const p of ['esbuild', process.env.ESBUILD, path.resolve(root, '../farukdemiezen.me/node_modules/esbuild')]) {
   try { if (p) { esbuild = require(p); break; } } catch (_) { /* sıradakini dene */ }
 }
 if (!esbuild) throw new Error('esbuild bulunamadı: npm install');
@@ -84,10 +84,5 @@ fs.writeFileSync('index.html', html.replace('<html lang="tr">', `<html lang="tr"
 
 const assets = [url('fonts/fraunces-italic.woff2'), ...Object.keys(outs).map((o) => (o === 'dist/app.js' ? app : './' + o)), ...Object.values(models).map(url), ...new Set([...html.matchAll(/\.\/(?:images|fonts)\/[\w.-]+\?h=\w+/g)].map((m) => m[0]))];
 fs.writeFileSync('sw.js', fs.readFileSync('src/sw.js', 'utf8').replace('__VERSION__', version).replace('__ASSETS__', JSON.stringify(assets)));
-
-// sitemap: lastmod'u her derlemede güncel tut
-const iso = `${stamp.getFullYear()}-${two(stamp.getMonth() + 1)}-${two(stamp.getDate())}`;
-fs.writeFileSync('sitemap.xml', fs.readFileSync('sitemap.xml', 'utf8').replace(/<lastmod>[^<]*<\/lastmod>/g, `<lastmod>${iso}</lastmod>`));
-
 console.log('Sürüm', version);
 for (const [o, m] of Object.entries(outs)) console.log(String(Math.round(m.bytes / 1024)).padStart(5) + ' KB', o);

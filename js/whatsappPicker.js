@@ -23,7 +23,6 @@ export function initWhatsAppPicker({ contacts }) {
     modal.classList.add('is-open');
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('wa-picker-open');
-    bg().forEach((el) => el.setAttribute('inert', ''));
     const first = modal.querySelector('.wa-option');
     if (first) first.focus({ preventScroll: true });
   }
@@ -31,11 +30,8 @@ export function initWhatsAppPicker({ contacts }) {
     modal.classList.remove('is-open');
     modal.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('wa-picker-open');
-    bg().forEach((el) => el.removeAttribute('inert'));
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
-  // Pencere açıkken arka plan klavye/okuyucuya kapalı (odak dışarı kaçmaz)
-  const bg = () => [...document.body.children].filter((el) => el !== modal);
 
   // Tüm WhatsApp tetikleyicilerini yakala (tek delegated listener)
   document.addEventListener('click', (e) => {
@@ -60,8 +56,10 @@ export function initWhatsAppPicker({ contacts }) {
     if (e.key === 'Escape' && modal.classList.contains('is-open')) close();
   });
 
-  // JS açıkken bu linkler pencere açar; href gerçek wa.me olarak kalır (JS kapalıysa yine çalışır).
+  // Tetikleyici linkleri için href'i seçim penceresine yönlendirme (JS kapalıysa boş '#' kalmasın)
   document.querySelectorAll('[data-whatsapp-link], [data-faq-whatsapp-link]').forEach((a) => {
+    a.setAttribute('href', '#whatsapp');
+    a.removeAttribute('target');
     a.setAttribute('role', 'button');
   });
 }
