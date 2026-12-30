@@ -39,8 +39,8 @@ self.addEventListener('fetch', (e) => {
     }).catch(() => caches.match(home)));
     return;
   }
-  // İçerik adresli dosyalar: önce önbellek.
-  if (url.searchParams.has('h') || url.pathname.includes('/dist/')) {
+  // İçerik adresli dosyalar: önce önbellek. Videolar hariç — onlar ağır, tarayıcının HTTP önbelleğinde kalır.
+  if ((url.searchParams.has('h') || url.pathname.includes('/dist/')) && !url.pathname.startsWith('/video/')) {
     e.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
       return res;

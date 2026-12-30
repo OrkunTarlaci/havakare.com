@@ -2,6 +2,8 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com; media-src 'self' blob: https://res.cloudinary.com; font-src 'self' data:; connect-src 'self' https://res.cloudinary.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" />
+<meta name="referrer" content="strict-origin-when-cross-origin" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <!-- Sadece açık (beyaz) tema: koyu tema kullanan telefonlarda bile site beyaz kalır -->
 <meta name="color-scheme" content="only light" />
@@ -40,7 +42,7 @@
 <link rel="preconnect" href="https://res.cloudinary.com" />
 </head>
 <body>
-<a class="skip-link" href="#services">İçeriğe geç</a>
+<a class="skip-link" href="#main">İçeriğe geç</a>
 
 <!-- ================= NAVBAR ================= -->
 <header id="navbar">
@@ -73,10 +75,10 @@
     <a href="#contact">İletişim</a>
     <a href="#faq">Merak Edilenler</a>
   </nav>
-  <a href="#" data-whatsapp-link class="mobile-menu-cta" target="_blank" rel="noopener noreferrer">WhatsApp'tan Yazın</a>
+  <a href="https://wa.me/905343768829" data-whatsapp-link class="mobile-menu-cta" target="_blank" rel="noopener noreferrer">WhatsApp'tan Yazın</a>
 </div>
 
-<main>
+<main id="main">
 
   <!-- ================= HERO ================= -->
   <section id="hero">
@@ -91,7 +93,7 @@
         <h1 class="hero-title">Gökyüzünden<br />bakınca<br />hikâye değişir.</h1>
         <p class="hero-desc">Mertcan Armağan ve Emre Armağan olarak markanız, projeniz ve özel günleriniz için havadan sinematik çekim yapıyoruz. Drone'u, rotayı ve kadrajı her işe göre yeniden seçiyoruz.</p>
         <div class="hero-cta-group">
-          <a href="#" data-whatsapp-link class="btn-primary" target="_blank" rel="noopener noreferrer">Çekim İçin Bize Ulaşın</a>
+          <a href="https://wa.me/905343768829" data-whatsapp-link class="btn-primary" target="_blank" rel="noopener noreferrer">Çekim İçin Bize Ulaşın</a>
           <a href="#fleet" class="btn-secondary">Drone Envanterimizi İnceleyin</a>
         </div>
         <p class="hero-trust">İstanbul genelinde profesyonel çekim</p>
@@ -197,7 +199,7 @@
           <h3>FPV Aksiyon Dronu</h3>
           <p class="fleet-desc">Hızlı geçişler, dinamik araç takipleri ve yüksek hareket gerektiren sahneler için kullandığımız çevik çekim sistemimiz.</p>
           <div class="fleet-tags"><span>Otomotiv</span><span>Aksiyon</span><span>Hızlı takip</span><span>Dinamik reklam</span></div>
-          <a class="fleet-plan" href="#contact" data-plan data-plan-drone="FPV Aksiyon Dronu" aria-label="FPV Aksiyon Dronu ile çekim planla">Bu drone'la çekim planla</a>
+          <a class="fleet-plan" href="#contact" data-plan data-plan-drone="FPV Aksiyon Dronu" aria-label="Bu drone'la çekim planla: FPV Aksiyon Dronu">Bu drone'la çekim planla</a>
         </div>
 
         <div class="fleet-card">
@@ -206,7 +208,7 @@
           <h3>Avata 360</h3>
           <p class="fleet-desc">Mekân içerisinde veya objelere yakın kontrollü geçişler gerektiren çekimlerde akıcı hareket dili oluşturmak için tercih ettiğimiz sistem.</p>
           <div class="fleet-tags"><span>Mekân geçişleri</span><span>İç / dış alan</span><span>Etkinlik</span><span>Dinamik tanıtım</span></div>
-          <a class="fleet-plan" href="#contact" data-plan data-plan-drone="Avata 360" aria-label="Avata 360 ile çekim planla">Bu drone'la çekim planla</a>
+          <a class="fleet-plan" href="#contact" data-plan data-plan-drone="Avata 360" aria-label="Bu drone'la çekim planla: Avata 360">Bu drone'la çekim planla</a>
         </div>
 
         <div class="fleet-card">
@@ -215,7 +217,7 @@
           <h3>Mavic 2S</h3>
           <p class="fleet-desc">Geniş perspektif, kontrollü kamera hareketleri ve güçlü genel planlar gerektiren prodüksiyonlarda kullandığımız sinematik çekim platformu.</p>
           <div class="fleet-tags"><span>Gayrimenkul</span><span>Otel</span><span>Kurumsal</span><span>Geniş alan</span></div>
-          <a class="fleet-plan" href="#contact" data-plan data-plan-drone="Mavic 2S" aria-label="Mavic 2S ile çekim planla">Bu drone'la çekim planla</a>
+          <a class="fleet-plan" href="#contact" data-plan data-plan-drone="Mavic 2S" aria-label="Bu drone'la çekim planla: Mavic 2S">Bu drone'la çekim planla</a>
         </div>
 
         <div class="fleet-card">
@@ -224,7 +226,7 @@
           <h3>Mini 5 Pro</h3>
           <p class="fleet-desc">Daha kompakt ekipman ve esnek çekim yaklaşımı gerektiren projelerde hızlı planlama ve kontrollü kadrajlar için kullandığımız çözüm.</p>
           <div class="fleet-tags"><span>Sosyal medya</span><span>Kompakt lokasyon</span><span>Hızlı prodüksiyon</span><span>Esnek plan</span></div>
-          <a class="fleet-plan" href="#contact" data-plan data-plan-drone="Mini 5 Pro" aria-label="Mini 5 Pro ile çekim planla">Bu drone'la çekim planla</a>
+          <a class="fleet-plan" href="#contact" data-plan data-plan-drone="Mini 5 Pro" aria-label="Bu drone'la çekim planla: Mini 5 Pro">Bu drone'la çekim planla</a>
         </div>
 
       </div>
@@ -301,15 +303,15 @@
       </div>
       <div class="about-values">
         <div class="value-row">
-          <h4>Doğru Ekipman</h4>
+          <h3>Doğru Ekipman</h3>
           <p>Projeye göre drone seçimi.</p>
         </div>
         <div class="value-row">
-          <h4>Planlı Hareket</h4>
+          <h3>Planlı Hareket</h3>
           <p>Çekimden önce rota yaklaşımı.</p>
         </div>
         <div class="value-row">
-          <h4>Güçlü Kadraj</h4>
+          <h3>Güçlü Kadraj</h3>
           <p>Görüntünün kullanım amacına göre kompozisyon.</p>
         </div>
       </div>
@@ -431,7 +433,7 @@
           <h3>Aklınızdaki soru<br />burada yok mu?</h3>
           <p>Projenizi veya merak ettiğiniz konuyu kısaca anlatın. Çekim yaklaşımını ve ihtiyaçlarınızı birlikte netleştirelim.</p>
         </div>
-        <a href="#" data-faq-whatsapp-link class="btn-whatsapp" target="_blank" rel="noopener noreferrer">
+        <a href="https://wa.me/905343768829" data-faq-whatsapp-link class="btn-whatsapp" target="_blank" rel="noopener noreferrer">
           <svg viewBox="0 0 32 32" fill="white" aria-hidden="true"><path d="M16.02 3C9.4 3 4 8.4 4 15.02c0 2.4.66 4.6 1.87 6.53L4 29l7.62-1.86a11.98 11.98 0 0 0 4.4.83c6.62 0 12.02-5.4 12.02-12.02C28.04 8.4 22.64 3 16.02 3zm0 21.8c-1.66 0-3.24-.44-4.65-1.28l-.33-.2-4.52 1.1 1.2-4.4-.22-.34a9.7 9.7 0 0 1-1.5-5.14c0-5.4 4.4-9.8 9.98-9.8 5.4 0 9.8 4.4 9.8 9.8.06 5.4-4.34 9.26-9.76 9.26zm5.36-7.34c-.3-.15-1.76-.87-2.03-.96-.27-.1-.47-.15-.66.15-.2.3-.76.96-.93 1.15-.17.2-.34.22-.64.08-.3-.15-1.27-.47-2.42-1.5-.9-.8-1.5-1.78-1.68-2.08-.17-.3-.02-.46.13-.6.14-.14.3-.35.45-.53.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.66-1.6-.9-2.18-.24-.58-.48-.5-.66-.5-.17 0-.37-.02-.57-.02-.2 0-.52.08-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.87 1.22 3.07c.15.2 2.1 3.2 5.1 4.5.71.3 1.27.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.4.24-.7.24-1.29.17-1.4-.07-.13-.27-.2-.57-.35z"/></svg>
           <span>WhatsApp'tan Sorun</span>
         </a>
@@ -451,18 +453,18 @@
         <div class="contact-rows">
           <div class="contact-row">
             <span class="label">Mertcan Armağan</span>
-            <a href="#" data-phone-link class="value"><span data-phone-text></span></a>
+            <a href="tel:+905343768829" data-phone-link class="value"><span data-phone-text>0534 376 88 29</span></a>
           </div>
           <div class="contact-row">
             <span class="label">Emre Armağan</span>
-            <a href="#" data-phone2-link class="value"><span data-phone2-text></span></a>
+            <a href="tel:+905415231189" data-phone2-link class="value"><span data-phone2-text>0541 523 11 89</span></a>
           </div>
           <div class="contact-row">
             <span class="label">WhatsApp</span>
             <span class="value contact-wa-links">
-              <a href="#" data-whatsapp1-link target="_blank" rel="noopener noreferrer">Mertcan</a>
+              <a href="https://wa.me/905343768829" data-whatsapp1-link target="_blank" rel="noopener noreferrer">Mertcan</a>
               <span class="sep">/</span>
-              <a href="#" data-whatsapp2-link target="_blank" rel="noopener noreferrer">Emre</a>
+              <a href="https://wa.me/905415231189" data-whatsapp2-link target="_blank" rel="noopener noreferrer">Emre</a>
             </span>
           </div>
           <div class="contact-row">
@@ -483,8 +485,8 @@
         </div>
         <div class="contact-ctas">
           <a href="#contact" data-plan class="btn-primary">Teklif İçin Çekiminizi Anlatın</a>
-          <a href="#" data-phone-link class="btn-secondary">Mertcan Armağan · <span data-phone-text></span></a>
-          <a href="#" data-phone2-link class="btn-secondary">Emre Armağan · <span data-phone2-text></span></a>
+          <a href="tel:+905343768829" data-phone-link class="btn-secondary">Mertcan Armağan · <span data-phone-text>0534 376 88 29</span></a>
+          <a href="tel:+905415231189" data-phone2-link class="btn-secondary">Emre Armağan · <span data-phone2-text>0541 523 11 89</span></a>
         </div>
       </div>
     </div>
@@ -506,18 +508,18 @@
         </div>
       </div>
       <div class="footer-col">
-        <h5>Site</h5>
+        <h3>Site</h3>
         <a href="#hero">Ana Sayfa</a>
         <a href="#services">Hizmetler</a>
         <a href="#fleet">Drone Envanteri</a>
         <a href="#contact">İletişim</a>
       </div>
       <div class="footer-col">
-        <h5>İletişim</h5>
-        <a href="#" data-phone-link>Mertcan Armağan: <span data-phone-text></span></a>
-        <a href="#" data-phone2-link>Emre Armağan: <span data-phone2-text></span></a>
+        <h3>İletişim</h3>
+        <a href="tel:+905343768829" data-phone-link>Mertcan Armağan: <span data-phone-text>0534 376 88 29</span></a>
+        <a href="tel:+905415231189" data-phone2-link>Emre Armağan: <span data-phone2-text>0541 523 11 89</span></a>
         <p>İstanbul</p>
-        <a href="#" data-whatsapp-link target="_blank" rel="noopener noreferrer">WhatsApp</a>
+        <a href="https://wa.me/905343768829" data-whatsapp-link target="_blank" rel="noopener noreferrer">WhatsApp</a>
       </div>
     </div>
     <div class="footer-bottom">
@@ -528,7 +530,7 @@
 </footer>
 
 <!-- ================= WHATSAPP FLOATING BUTTON ================= -->
-<a href="#" data-whatsapp-link id="whatsapp-float" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp'tan Yazın">
+<a href="https://wa.me/905343768829" data-whatsapp-link id="whatsapp-float" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp'tan Yazın">
   <svg viewBox="0 0 32 32" fill="white"><path d="M16.02 3C9.4 3 4 8.4 4 15.02c0 2.4.66 4.6 1.87 6.53L4 29l7.62-1.86a11.98 11.98 0 0 0 4.4.83c6.62 0 12.02-5.4 12.02-12.02C28.04 8.4 22.64 3 16.02 3zm0 21.8c-1.66 0-3.24-.44-4.65-1.28l-.33-.2-4.52 1.1 1.2-4.4-.22-.34a9.7 9.7 0 0 1-1.5-5.14c0-5.4 4.4-9.8 9.98-9.8 5.4 0 9.8 4.4 9.8 9.8.06 5.4-4.34 9.26-9.76 9.26zm5.36-7.34c-.3-.15-1.76-.87-2.03-.96-.27-.1-.47-.15-.66.15-.2.3-.76.96-.93 1.15-.17.2-.34.22-.64.08-.3-.15-1.27-.47-2.42-1.5-.9-.8-1.5-1.78-1.68-2.08-.17-.3-.02-.46.13-.6.14-.14.3-.35.45-.53.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.66-1.6-.9-2.18-.24-.58-.48-.5-.66-.5-.17 0-.37-.02-.57-.02-.2 0-.52.08-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.87 1.22 3.07c.15.2 2.1 3.2 5.1 4.5.71.3 1.27.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.4.24-.7.24-1.29.17-1.4-.07-.13-.27-.2-.57-.35z"/></svg>
   <span class="whatsapp-tooltip">WhatsApp'tan Yazın</span>
 </a>
@@ -537,7 +539,7 @@
 <div id="action-bar" role="group" aria-label="Hızlı iletişim">
   <button type="button" data-call-link><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5h3.6l1.7 4.6-2.2 1.6a12.5 12.5 0 0 0 6.2 6.2l1.6-2.2 4.6 1.7V19a1.9 1.9 0 0 1-2 1.9C10.600 20.400 3.600 13.400 3.100 5.500A1.900 1.900 0 0 1 5 3.500z"/></svg>Ara</button>
   <a href="#contact" data-plan class="bar-main">Teklif İste</a>
-  <a href="#whatsapp" data-whatsapp-link><svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16.02 3C9.4 3 4 8.4 4 15.02c0 2.4.66 4.6 1.87 6.53L4 29l7.62-1.86a11.98 11.98 0 0 0 4.4.83c6.62 0 12.02-5.4 12.02-12.02C28.04 8.4 22.64 3 16.02 3zm0 21.8c-1.66 0-3.24-.44-4.65-1.28l-.33-.2-4.52 1.1 1.2-4.4-.22-.34a9.7 9.7 0 0 1-1.5-5.14c0-5.4 4.4-9.8 9.98-9.8 5.4 0 9.8 4.4 9.8 9.8.06 5.4-4.34 9.26-9.76 9.26zm5.36-7.34c-.3-.15-1.76-.87-2.03-.96-.27-.1-.47-.15-.66.15-.2.3-.76.96-.93 1.15-.17.2-.34.22-.64.08-.3-.15-1.27-.47-2.42-1.5-.9-.8-1.5-1.78-1.68-2.08-.17-.3-.02-.46.13-.6.14-.14.3-.35.45-.53.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.66-1.6-.9-2.18-.24-.58-.48-.5-.66-.5-.17 0-.37-.02-.57-.02-.2 0-.52.08-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.87 1.22 3.07c.15.2 2.1 3.2 5.1 4.5.71.3 1.27.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.4.24-.7.24-1.29.17-1.4-.07-.13-.27-.2-.57-.35z"/></svg>WhatsApp</a>
+  <a href="https://wa.me/905343768829" data-whatsapp-link><svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M16.02 3C9.4 3 4 8.4 4 15.02c0 2.4.66 4.6 1.87 6.53L4 29l7.62-1.86a11.98 11.98 0 0 0 4.4.83c6.62 0 12.02-5.4 12.02-12.02C28.04 8.4 22.64 3 16.02 3zm0 21.8c-1.66 0-3.24-.44-4.65-1.28l-.33-.2-4.52 1.1 1.2-4.4-.22-.34a9.7 9.7 0 0 1-1.5-5.14c0-5.4 4.4-9.8 9.98-9.8 5.4 0 9.8 4.4 9.8 9.8.06 5.4-4.34 9.26-9.76 9.26zm5.36-7.34c-.3-.15-1.76-.87-2.03-.96-.27-.1-.47-.15-.66.15-.2.3-.76.96-.93 1.15-.17.2-.34.22-.64.08-.3-.15-1.27-.47-2.42-1.5-.9-.8-1.5-1.78-1.68-2.08-.17-.3-.02-.46.13-.6.14-.14.3-.35.45-.53.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.66-1.6-.9-2.18-.24-.58-.48-.5-.66-.5-.17 0-.37-.02-.57-.02-.2 0-.52.08-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.87 1.22 3.07c.15.2 2.1 3.2 5.1 4.5.71.3 1.27.49 1.7.63.71.22 1.36.19 1.87.12.57-.09 1.76-.72 2-1.4.24-.7.24-1.29.17-1.4-.07-.13-.27-.2-.57-.35z"/></svg>WhatsApp</a>
 </div>
 
 <!-- build:app -->
